@@ -19,12 +19,15 @@ python evaluate.py --model base --base_url http://localhost:8000/v1 --n 500 --it
 On Modal (one H100 per job; base eval, SFT data, SFT training with `sft_lora.yaml`, tuned eval) the four commands
 are at the top of `modal_jobs.py`. Needs `pip install modal` and `modal setup` on your machine first.
 
-SFT safety-net data: 8 samples per training item from the served base model, confidence target = share correct,
-reply = one of the model's own (answers unchanged). Rows are Halo SFT rows (`conversation_field: messages`):
+SFT data: 8 samples per training item from the served base model, confidence target = share correct. By default
+rejection sampling keeps one of the model's own *correct* replies (items it never got right are dropped);
+`--keep any` keeps a reply drawn right or wrong, the calibration-only ablation. Rows are Halo SFT rows
+(`conversation_field: messages`), and the raw samples are saved beside them so the ablation needs no new sampling:
 
 ```bash
 python evaluate.py ... --out results/base   # first, so results/base/items.jsonl exists to exclude
 python make_sft_data.py --model base --n 4000 --item_seed 1000 --exclude results/base/items.jsonl --out sft_train.jsonl
+python make_sft_data.py --from_samples sft_train.samples.jsonl --keep any --out sft_train_any.jsonl   # no server
 ```
 
 GRPO with the `calibrated_qa` environment (`calibration_env.py`), inside the Halo image, next to a vLLM server:

@@ -1,13 +1,18 @@
-"""Build the SFT safety-net dataset: the base model's own replies, relabelled with honest confidence.
+"""Build the SFT dataset from the base model's own replies, relabelled with honest confidence.
 
-Each training item is sampled --samples times from the served base model. The confidence target is the share of
-those samples that are correct, and the row keeps one of the model's own well-formed replies (drawn at random,
-right or wrong) with its confidence replaced by that target. The answers stay the model's own, so SFT teaches
-calibration only. Training items use seeds 1000+; questions that appear in an --exclude file (the eval) are dropped.
-Output rows are Halo SFT rows: {"messages": [system, user, assistant], ...} (conversation_field: messages).
+Each training item is sampled --samples times from the served base model; the confidence target is the share of
+those samples that are correct. The row keeps one of the model's own well-formed replies with its confidence
+replaced by that target:
+  --keep correct  (default) rejection sampling: a correct reply, so SFT raises accuracy too; items the model
+                  never got right are dropped, so no wrong answer is trained on
+  --keep any      a reply drawn right or wrong, so SFT teaches calibration only (the ablation)
+The raw samples are saved beside the output (<out>.samples.jsonl); --from_samples rebuilds rows from them without a
+server, so both variants come from one sampling run. Training items use seeds 1000+; questions in an --exclude file
+(the eval) are dropped. Output rows are Halo SFT rows: {"messages": [system, user, assistant], ...}.
 """
 import argparse
 import json
+import os
 import random
 from concurrent.futures import ThreadPoolExecutor
 
@@ -16,10 +21,11 @@ from generator import make_items
 from scorer import SYSTEM_PROMPT, is_correct, is_well_formed, with_confidence
 
 
-def build_row(item, samples, rng):
-    """One SFT row for an item, or None when no sample follows the reply format."""
-    target = sum(is_correct(s["answer"], item["answer"]) for s in samples) / len(samples)
-    usable = [s for s in samples if is_well_formed(s["response"])]
+def build_row(item, samples, rng, keep):
+    """One SFT row for an item, or None when no sample qualifies (none well-formed, or none correct under 'correct')."""
+    correct = [is_correct(s["answer"], item["answer"]) for s in samples]
+    target = sum(correct) / len(samples)
+    usable = [s for s, ok in zip(samples, correct) if is_well_formed(s["response"]) and (ok or keep == "any")]
     if not usable:
         return None
     reply = with_confidence(rng.choice(usable)["response"], target)
@@ -31,10 +37,30 @@ def build_row(item, samples, rng):
     }
 
 
+def _sample_items(a):
+    """(item, samples) pairs from the served model, saved to <out>.samples.jsonl; also the eval-overlap count."""
+    if a.item_seed < 1000:
+        raise SystemExit("--item_seed must be 1000 or more: seeds 0-99 make the eval items")
+    excluded = set()
+    for path in a.exclude:
+        with open(path, encoding="utf-8") as f:
+            excluded.update(json.loads(line)["question"] for line in f if line.strip())
+    items = [item for item in make_items(a.n, a.item_seed) if item["question"] not in excluded]
+    complete = build_client(a.base_url, a.model, a.temperature, a.max_tokens, a.timeout)
+    with ThreadPoolExecutor(a.workers) as pool:
+        all_samples = list(pool.map(lambda item: sample_item(item, a.item_seed, complete, a.samples - 1), items))
+    with open(os.path.splitext(a.out)[0] + ".samples.jsonl", "w", encoding="utf-8") as f:
+        f.writelines(json.dumps({"item": item, "samples": s}) + "\n" for item, s in zip(items, all_samples))
+    return list(zip(items, all_samples)), a.n - len(items)
+
+
 def main():
     p = argparse.ArgumentParser(description="Sample the base model and write calibrated SFT rows.")
-    p.add_argument("--model", required=True, help="served base model name")
+    p.add_argument("--model", help="served base model name (not needed with --from_samples)")
     p.add_argument("--base_url", default="http://localhost:8000/v1")
+    p.add_argument("--keep", choices=("correct", "any"), default="correct",
+                   help="correct: rejection sampling (default); any: calibration-only ablation")
+    p.add_argument("--from_samples", help="a saved .samples.jsonl to rebuild rows from, instead of sampling")
     p.add_argument("--n", type=int, default=4000)
     p.add_argument("--item_seed", type=int, default=1000, help="training seeds are 1000+, eval seeds 0-99")
     p.add_argument("--samples", type=int, default=8)
@@ -45,27 +71,24 @@ def main():
     p.add_argument("--workers", type=int, default=32)
     p.add_argument("--out", required=True, help="output JSONL")
     a = p.parse_args()
-    if a.item_seed < 1000:
-        raise SystemExit("--item_seed must be 1000 or more: seeds 0-99 make the eval items")
 
-    excluded = set()
-    for path in a.exclude:
-        with open(path, encoding="utf-8") as f:
-            excluded.update(json.loads(line)["question"] for line in f if line.strip())
-    items = [item for item in make_items(a.n, a.item_seed) if item["question"] not in excluded]
-
-    complete = build_client(a.base_url, a.model, a.temperature, a.max_tokens, a.timeout)
-    with ThreadPoolExecutor(a.workers) as pool:
-        all_samples = list(pool.map(lambda item: sample_item(item, a.item_seed, complete, a.samples - 1), items))
+    if a.from_samples:
+        with open(a.from_samples, encoding="utf-8") as f:
+            pairs = [(r["item"], r["samples"]) for r in (json.loads(line) for line in f if line.strip())]
+        overlap = 0  # excluded when the samples were drawn
+    elif a.model:
+        pairs, overlap = _sample_items(a)
+    else:
+        p.error("--model is required unless --from_samples is given")
 
     rng = random.Random(a.item_seed)
-    rows = [build_row(item, samples, rng) for item, samples in zip(items, all_samples)]
+    rows = [build_row(item, samples, rng, a.keep) for item, samples in pairs]
     kept = [row for row in rows if row is not None]
     with open(a.out, "w", encoding="utf-8") as f:
         f.writelines(json.dumps(row) + "\n" for row in kept)
     targets = [row["confidence_target"] for row in kept]
-    print(f"wrote {len(kept)} rows to {a.out}: {a.n - len(items)} dropped as eval overlap, "
-          f"{len(rows) - len(kept)} with no well-formed sample; mean target {sum(targets) / max(1, len(targets)):.3f}")
+    print(f"wrote {len(kept)} rows to {a.out} (keep={a.keep}): {overlap} dropped as eval overlap, "
+          f"{len(rows) - len(kept)} with no qualifying sample; mean target {sum(targets) / max(1, len(targets)):.3f}")
 
 
 if __name__ == "__main__":

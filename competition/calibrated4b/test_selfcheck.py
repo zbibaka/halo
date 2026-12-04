@@ -77,9 +77,15 @@ assert with_confidence("Answer: 4\nConfidence: 0.7", 0.25) == "Answer: 4\nConfid
 item = {"id": "t", "kind": "arith", "difficulty": 1, "question": "q", "answer": "4"}
 mixed = [_sample("Answer: 4\nConfidence: 0.9"), _sample("Answer: 5\nConfidence: 0.9"),
          _sample("Answer: 4\nConfidence: 0.2"), _sample("4")]  # the last one is right but malformed
-row = build_row(item, mixed, random.Random(0))
+row = build_row(item, mixed, random.Random(0), "correct")
 assert row["confidence_target"] == 0.75  # 3 of 4 samples right: the malformed one still counts toward the target
 assert row["messages"][-1]["content"].endswith("Confidence: 0.75") and row["messages"][1]["content"] == "q"
-assert build_row(item, [_sample("4")], random.Random(0)) is None
+# Rejection sampling never keeps the wrong reply; the calibration-only ablation does keep it sometimes.
+picks = lambda keep: {build_row(item, mixed, random.Random(s), keep)["messages"][-1]["content"][:9] for s in range(30)}
+assert picks("correct") == {"Answer: 4"} and "Answer: 5" in picks("any")
+wrong_only = [_sample("Answer: 5\nConfidence: 0.9"), _sample("Answer: 6\nConfidence: 0.4")]
+assert build_row(item, wrong_only, random.Random(0), "correct") is None  # never right: dropped, not trained on
+assert build_row(item, wrong_only, random.Random(0), "any")["confidence_target"] == 0.0
+assert build_row(item, [_sample("4")], random.Random(0), "any") is None  # nothing well-formed in either mode
 
 print("all checks passed")
