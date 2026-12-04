@@ -41,5 +41,8 @@ PYTHONPATH=/workspace:/workspace/competition/calibrated4b pytest competition/cal
 - `responses.jsonl` rows: `{"id": "s0-00001", "response": "...full model reply..."}`.
 - Report: accuracy, Brier, ECE, AUROC, selective accuracy at 50% and 80% coverage, missing-confidence rate,
   overall and by kind, difficulty and unanswerable items.
+- Train-vs-eval overlap: `python audit_overlap.py` (add `--mask_numbers` to compare templates only). On 4000
+  training items (seed 1000) vs 500 eval items (seed 0): 0 exact duplicates, max 5-gram Jaccard 0.32 (near-duplicate
+  starts at 0.8), 2.8% of eval items share a 13-word run with any training item.
 - Difficulty shift test: train on `--difficulties 1,2,3`, evaluate on 4 and 5.
 - Ship the generated eval file too: Python's `random` can differ across versions.

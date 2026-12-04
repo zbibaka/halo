@@ -16,6 +16,18 @@ SYLLABLES = ["ka", "lo", "mi", "ra", "te", "su", "vo", "ne", "zi", "pa", "do", "
              "ji", "bra", "tri", "sel", "mon", "vak", "dun", "ser", "lin", "qua", "ro", "ty"]
 GROUP_KINDS = ["Guild", "Society", "Club", "Collective", "Order", "League"]
 UNITS = ["marbles", "coins", "stamps", "shells", "cards", "beads"]
+# Several phrasings per step, each naming the person, so no long run of words repeats across items
+# (audit_overlap.py measures it). None may contain " has ": the self-check reads owners from those sentences.
+STEP_PHRASES = {
+    "add": ("Then {p} finds {k} more.", "Next, {p} is given {k} more.", "After that, {p} buys {k} more."),
+    "sub": ("Then {p} gives away {k}.", "Next, {p} loses {k}.", "After that, {p} trades away {k}."),
+    "mul": ("Then {p}'s collection becomes {k} times as large.", "Next, {p} ends up with {k} times as many.",
+            "After that, {p}'s pile grows to {k} times its size."),
+    "div": ("Then {p} splits them into {k} equal piles and keeps one.", "Next, {p} keeps one of {k} equal shares.",
+            "After that, {p} makes {k} equal groups and keeps one."),
+}
+QUESTION_PHRASES = ("How many {unit} does {p} have now?", "How many {unit} does {p} end up with?",
+                    "What is {p}'s final number of {unit}?")
 
 
 def _name(rng, syllables):
@@ -33,7 +45,7 @@ def _unique(make, count):
 
 def arith_item(rng, difficulty):
     # one fresh name per distractor, so two distractor sentences never contradict each other
-    person, *others = _unique(lambda: _name(rng, 2), 1 + max(0, difficulty - 2))
+    person, *others = _unique(lambda: _name(rng, 3), 1 + max(0, difficulty - 2))
     unit = rng.choice(UNITS)
     value = rng.randint(5, 10 * difficulty + 10)
     sentences = [f"{person} has {value} {unit}."]
@@ -48,22 +60,19 @@ def arith_item(rng, difficulty):
         if op == "add":
             k = rng.randint(2, 10 * difficulty + 5)
             value += k
-            sentences.append(f"Then {person} finds {k} more.")
         elif op == "sub":
             k = rng.randint(1, value - 1)
             value -= k
-            sentences.append(f"Then {person} gives away {k}.")
         elif op == "mul":
             k = rng.randint(2, 2 + difficulty // 2)
             value *= k
-            sentences.append(f"Then {person}'s collection becomes {k} times as large.")
         else:
             k = rng.choice(divisors)
             value //= k
-            sentences.append(f"Then {person} splits them into {k} equal piles and keeps one pile.")
+        sentences.append(rng.choice(STEP_PHRASES[op]).format(p=person, k=k))
     for other in others:  # distractors: numbers that do not matter
         sentences.insert(rng.randint(1, len(sentences)), f"{other} has {rng.randint(3, 99)} {unit}.")
-    question = " ".join(sentences) + f" How many {unit} does {person} have now?"
+    question = " ".join(sentences) + " " + rng.choice(QUESTION_PHRASES).format(unit=unit, p=person)
     return {"question": question, "answer": str(value), "answerable": True}
 
 

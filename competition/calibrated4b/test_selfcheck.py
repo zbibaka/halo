@@ -1,6 +1,7 @@
 """Self-check for the generator, scorer, eval runner and SFT data builder. Run: python test_selfcheck.py"""
 import random
 
+from audit_overlap import max_similarity, shingles
 from evaluate import resolve, sample_item, score
 from generator import make_items
 from make_sft_data import build_row
@@ -87,5 +88,12 @@ wrong_only = [_sample("Answer: 5\nConfidence: 0.9"), _sample("Answer: 6\nConfide
 assert build_row(item, wrong_only, random.Random(0), "correct") is None  # never right: dropped, not trained on
 assert build_row(item, wrong_only, random.Random(0), "any")["confidence_target"] == 0.0
 assert build_row(item, [_sample("4")], random.Random(0), "any") is None  # nothing well-formed in either mode
+
+# Overlap audit: identical text scores 1, unrelated text 0, masking numbers makes number-only changes identical.
+a, b = "Kalomi has 12 coins. Then Kalomi finds 3 more.", "Vodune has 40 shells. Next, Vodune loses 9."
+assert max_similarity([a, b], [a], 5) == [(1.0, 0), (0.0, -1)]
+assert max_similarity([a.replace("12", "77")], [a], 5)[0][0] < 1.0
+assert max_similarity([a.replace("12", "77")], [a], 5, mask_numbers=True)[0][0] == 1.0
+assert shingles("one two", 5) == {("one", "two")}  # short text still yields one shingle
 
 print("all checks passed")
