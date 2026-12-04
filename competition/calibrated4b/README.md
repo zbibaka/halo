@@ -16,6 +16,14 @@ single pass plus think-again at every threshold from the same samples:
 python evaluate.py --model base --base_url http://localhost:8000/v1 --n 500 --item_seed 0 --out results/base
 ```
 
+SFT safety-net data: 8 samples per training item from the served base model, confidence target = share correct,
+reply = one of the model's own (answers unchanged). Rows are Halo SFT rows (`conversation_field: messages`):
+
+```bash
+python evaluate.py ... --out results/base   # first, so results/base/items.jsonl exists to exclude
+python make_sft_data.py --model base --n 4000 --item_seed 1000 --exclude results/base/items.jsonl --out sft_train.jsonl
+```
+
 GRPO with the `calibrated_qa` environment (`calibration_env.py`), inside the Halo image, next to a vLLM server:
 
 ```bash
