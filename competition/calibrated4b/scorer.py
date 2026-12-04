@@ -78,6 +78,16 @@ def grade(response, gold):
     return is_correct(answer, gold), confidence
 
 
+def is_well_formed(response):
+    """The reply follows SYSTEM_PROMPT: an `Answer:` line and a confidence in [0, 1]."""
+    return bool(_ANSWER.search(response)) and parse(response)[1] is not None
+
+
+def with_confidence(response, confidence):
+    """The reply with every stated confidence replaced by `confidence` (two decimals)."""
+    return _CONF.sub(f"Confidence: {confidence:.2f}", response)
+
+
 def calibration_reward(confidence, correct):
     """RLCR's Brier term as a reward in [0, 1]: 1 when confidence matches the outcome. Missing = 0."""
     if confidence is None:

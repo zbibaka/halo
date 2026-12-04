@@ -1,7 +1,11 @@
-"""Self-check for generator.py and scorer.py. Run: python test_selfcheck.py"""
+"""Self-check for the generator, scorer, eval runner and SFT data builder. Run: python test_selfcheck.py"""
+import random
+
 from evaluate import resolve, sample_item, score
 from generator import make_items
-from scorer import calibration_reward, grade, is_correct, metrics, parse, weighted_vote
+from make_sft_data import build_row
+from scorer import (calibration_reward, grade, is_correct, is_well_formed, metrics, parse, weighted_vote,
+                    with_confidence)
 
 # Generator: the same seed gives the same items, another seed gives different ones.
 items = make_items(400, 7)
@@ -66,5 +70,16 @@ samples = sample_item({"id": "x", "question": "q"}, 0, fake, 4)
 assert len(samples) == 5 and len(set(calls)) == 5 and samples[0]["confidence"] == 0.5
 report = score([{"id": "a", "answer": "42"}], {"a": unsure_first}, 0.5)
 assert report["accuracy"] == 1.0 and report["mean_tokens"] == 30 and report["think_again_rate"] == 1.0
+
+# SFT rows: target = share of correct samples; the reply is the model's own, relabelled; malformed ones are skipped.
+assert is_well_formed("x\nAnswer: 4\nConfidence: 0.7") and not is_well_formed("Answer: 4") and not is_well_formed("4")
+assert with_confidence("Answer: 4\nConfidence: 0.7", 0.25) == "Answer: 4\nConfidence: 0.25"
+item = {"id": "t", "kind": "arith", "difficulty": 1, "question": "q", "answer": "4"}
+mixed = [_sample("Answer: 4\nConfidence: 0.9"), _sample("Answer: 5\nConfidence: 0.9"),
+         _sample("Answer: 4\nConfidence: 0.2"), _sample("4")]  # the last one is right but malformed
+row = build_row(item, mixed, random.Random(0))
+assert row["confidence_target"] == 0.75  # 3 of 4 samples right: the malformed one still counts toward the target
+assert row["messages"][-1]["content"].endswith("Confidence: 0.75") and row["messages"][1]["content"] == "q"
+assert build_row(item, [_sample("4")], random.Random(0)) is None
 
 print("all checks passed")
