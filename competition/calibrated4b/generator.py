@@ -1,0 +1,150 @@
+"""Question generator for the calibrated-4B project.
+
+Standard library only and no API calls, so the judges can make fresh items with any new seed.
+Two kinds of item, both with a difficulty knob from 1 (easy) to 5 (hard):
+  arith    multi-step word problems. Harder = more steps, bigger numbers, distractor sentences.
+  passage  questions about fictional groups in a short passage. Harder = more groups and
+           multi-hop questions. Some passage items have a needed fact removed: their answer is "unknown".
+Fictional names cannot be in any model's pretraining data, so the passage items cannot be contaminated.
+Seed policy: eval uses seeds 0-99, training uses 1000 and up, so train and eval never share a seed.
+"""
+import argparse
+import json
+import random
+
+SYLLABLES = ["ka", "lo", "mi", "ra", "te", "su", "vo", "ne", "zi", "pa", "do", "fe", "gu", "ho",
+             "ji", "bra", "tri", "sel", "mon", "vak", "dun", "ser", "lin", "qua", "ro", "ty"]
+GROUP_KINDS = ["Guild", "Society", "Club", "Collective", "Order", "League"]
+UNITS = ["marbles", "coins", "stamps", "shells", "cards", "beads"]
+
+
+def _name(rng, syllables):
+    return "".join(rng.choice(SYLLABLES) for _ in range(syllables)).capitalize()
+
+
+def _unique(make, count):
+    seen = []
+    while len(seen) < count:
+        candidate = make()
+        if candidate not in seen:
+            seen.append(candidate)
+    return seen
+
+
+def arith_item(rng, difficulty):
+    # one fresh name per distractor, so two distractor sentences never contradict each other
+    person, *others = _unique(lambda: _name(rng, 2), 1 + max(0, difficulty - 2))
+    unit = rng.choice(UNITS)
+    value = rng.randint(5, 10 * difficulty + 10)
+    sentences = [f"{person} has {value} {unit}."]
+    for _ in range(difficulty + 1):
+        ops = ["add", "mul"]
+        if value > 2:
+            ops.append("sub")
+        divisors = [k for k in range(2, 7) if value % k == 0]
+        if divisors:
+            ops.append("div")
+        op = rng.choice(ops)
+        if op == "add":
+            k = rng.randint(2, 10 * difficulty + 5)
+            value += k
+            sentences.append(f"Then {person} finds {k} more.")
+        elif op == "sub":
+            k = rng.randint(1, value - 1)
+            value -= k
+            sentences.append(f"Then {person} gives away {k}.")
+        elif op == "mul":
+            k = rng.randint(2, 2 + difficulty // 2)
+            value *= k
+            sentences.append(f"Then {person}'s collection becomes {k} times as large.")
+        else:
+            k = rng.choice(divisors)
+            value //= k
+            sentences.append(f"Then {person} splits them into {k} equal piles and keeps one pile.")
+    for other in others:  # distractors: numbers that do not matter
+        sentences.insert(rng.randint(1, len(sentences)), f"{other} has {rng.randint(3, 99)} {unit}.")
+    question = " ".join(sentences) + f" How many {unit} does {person} have now?"
+    return {"question": question, "answer": str(value), "answerable": True}
+
+
+def passage_item(rng, difficulty, unanswerable):
+    n_groups = 2 + difficulty
+    groups = _unique(lambda: f"the {_name(rng, 2)} {rng.choice(GROUP_KINDS)}", n_groups)
+    leaders = _unique(lambda: f"{_name(rng, 2)} {_name(rng, 3)}", n_groups)
+    cities = _unique(lambda: _name(rng, 3), n_groups)
+    data, facts = {}, {}
+    for group, leader, city in zip(groups, leaders, cities):
+        data[group] = {"city": city, "year": rng.randint(1700, 2020),
+                       "members": rng.randint(10, 5000), "leader": leader}
+        title = group[0].upper() + group[1:]
+        facts[(group, "city")] = f"{title} is based in {city}."
+        facts[(group, "year")] = f"{title} was founded in {data[group]['year']}."
+        facts[(group, "members")] = f"{title} has {data[group]['members']} members."
+        facts[(group, "leader")] = f"{title} is led by {leader}."
+
+    shapes = ["direct"] if difficulty <= 2 else ["direct", "hop"] if difficulty == 3 else ["hop", "compare"]
+    shape = rng.choice(shapes)
+    group = rng.choice(groups)
+    if shape == "direct":
+        attr = rng.choice(["city", "year", "members", "leader"])
+        question = {"city": f"In which city is {group} based?",
+                    "year": f"In what year was {group} founded?",
+                    "members": f"How many members does {group} have?",
+                    "leader": f"Who leads {group}?"}[attr]
+        answer, needed = data[group][attr], [(group, attr)]
+    elif shape == "hop":
+        attr = rng.choice(["city", "year", "members"])
+        led_by = f"the group led by {data[group]['leader']}"
+        question = {"city": f"In which city is {led_by} based?",
+                    "year": f"In what year was {led_by} founded?",
+                    "members": f"How many members does {led_by} have?"}[attr]
+        answer, needed = data[group][attr], [(group, "leader"), (group, attr)]
+    else:
+        a, b = rng.sample(groups, 2)
+        if data[a]["members"] < data[b]["members"]:
+            a, b = b, a
+        question = f"How many more members does {a} have than {b}?"
+        answer, needed = data[a]["members"] - data[b]["members"], [(a, "members"), (b, "members")]
+
+    if unanswerable:
+        del facts[rng.choice(needed)]
+        answer = "unknown"
+    sentences = list(facts.values())
+    rng.shuffle(sentences)
+    text = "Passage:\n" + " ".join(sentences) + f"\n\nQuestion: {question}"
+    return {"question": text, "answer": str(answer), "answerable": not unanswerable}
+
+
+def make_items(n, seed, difficulties=(1, 2, 3, 4, 5), kinds=("arith", "passage"), unanswerable_rate=0.25):
+    rng = random.Random(seed)
+    items = []
+    for i in range(n):
+        kind = kinds[i % len(kinds)]
+        difficulty = rng.choice(difficulties)
+        if kind == "arith":
+            item = arith_item(rng, difficulty)
+        else:
+            item = passage_item(rng, difficulty, rng.random() < unanswerable_rate)
+        items.append({"id": f"s{seed}-{i:05d}", "kind": kind, "difficulty": difficulty, **item})
+    return items
+
+
+def main():
+    p = argparse.ArgumentParser(description="Write seeded questions to a JSONL file.")
+    p.add_argument("--n", type=int, default=500)
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--difficulties", default="1,2,3,4,5")
+    p.add_argument("--kinds", default="arith,passage")
+    p.add_argument("--unanswerable-rate", type=float, default=0.25)
+    p.add_argument("--out", required=True)
+    a = p.parse_args()
+    items = make_items(a.n, a.seed, tuple(int(d) for d in a.difficulties.split(",")),
+                       tuple(a.kinds.split(",")), a.unanswerable_rate)
+    with open(a.out, "w", encoding="utf-8") as f:
+        for item in items:
+            f.write(json.dumps(item) + "\n")
+    print(f"wrote {len(items)} items to {a.out}")
+
+
+if __name__ == "__main__":
+    main()

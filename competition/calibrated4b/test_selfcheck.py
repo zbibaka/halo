@@ -1,0 +1,70 @@
+"""Self-check for generator.py and scorer.py. Run: python test_selfcheck.py"""
+from evaluate import resolve, sample_item, score
+from generator import make_items
+from scorer import calibration_reward, grade, is_correct, metrics, parse, weighted_vote
+
+# Generator: the same seed gives the same items, another seed gives different ones.
+items = make_items(400, 7)
+assert items == make_items(400, 7)
+assert items != make_items(400, 8)
+assert {i["kind"] for i in items} == {"arith", "passage"}
+assert any(not i["answerable"] for i in items)
+for item in items:
+    assert (item["answer"] == "unknown") == (not item["answerable"])
+    if item["answerable"] and not item["answer"].lstrip("-").isdigit():
+        assert item["answer"] in item["question"], item  # text answers come from the passage
+    if item["kind"] == "arith":
+        assert int(item["answer"]) >= 1
+        owners = [s.split(" has ")[0] for s in item["question"].split(". ") if " has " in s]
+        assert len(owners) == len(set(owners)), item  # no name gets two different counts
+assert {i["difficulty"] for i in make_items(50, 1, difficulties=(5,))} == {5}
+
+# Parsing.
+assert parse("Let me think.\nAnswer: 42\nConfidence: 0.8") == ("42", 0.8)
+assert parse("**Answer:** Velmora\n**Confidence:** 85%") == ("Velmora", 0.85)
+assert parse("It is 42.") == ("It is 42.", None)
+
+# Grading.
+assert is_correct("42", "42") and is_correct("42 marbles", "42") and is_correct("1,200", "1200")
+assert not is_correct("41 or 42", "42")  # a hedge is wrong
+assert is_correct("Not enough information", "unknown") and is_correct("It can't be determined", "unknown")
+assert not is_correct("unknown", "42") and not is_correct("42", "unknown")
+assert is_correct("The Velmora", "velmora") and not is_correct("Velmor", "Velmora")
+# The confidence line must not break grading (Halo's own matcher would fail this reply).
+assert grade("The total is 42.\nAnswer: 42\nConfidence: 0.9", "42") == (True, 0.9)
+
+# Calibration reward.
+assert calibration_reward(1.0, True) == 1.0 and calibration_reward(1.0, False) == 0.0
+assert calibration_reward(None, True) == 0.0 and calibration_reward(0.5, False) == 0.75
+
+# Metrics.
+m = metrics([(0.9, True), (0.8, True), (0.2, False), (0.1, False)])
+assert m["accuracy"] == 0.5 and m["auroc"] == 1.0 and m["selective_accuracy@0.5"] == 1.0
+assert abs(m["brier"] - (0.01 + 0.04 + 0.04 + 0.01) / 4) < 1e-9
+tied = metrics([(0.9, True), (0.9, False), (0.9, True), (0.9, False)])
+assert tied["selective_accuracy@0.5"] == 0.5 and tied["auroc"] == 0.5  # ties are not order luck
+
+# Think-again vote.
+answer, share = weighted_vote([("42", 0.9), ("41", 0.3), ("42 marbles", 0.6)])
+assert answer == "42" and abs(share - 1.5 / 1.8) < 1e-9
+assert weighted_vote([("unknown", 0.7), ("Not enough information", 0.5), ("7", 0.9)])[0] == "unknown"
+
+# Eval runner: think-again only below the threshold, paying for every sample it reads.
+def _sample(text, tokens=10):
+    answer, confidence = parse(text)
+    return {"response": text, "answer": answer, "confidence": confidence, "tokens": tokens}
+
+unsure_first = [_sample("Answer: 41\nConfidence: 0.3"), _sample("Answer: 42\nConfidence: 0.8"),
+                _sample("Answer: 42\nConfidence: 0.7")]
+assert resolve(unsure_first, 0.2) == ("41", 0.3, 10, False)  # confident enough: keep the first answer
+answer, share, spent, again = resolve(unsure_first, 0.5)
+assert (answer, spent, again) == ("42", 30, True) and abs(share - 1.5 / 1.8) < 1e-9
+assert resolve([_sample("Answer: 7"), _sample("Answer: 7\nConfidence: 0.9")], 0.1)[3]  # no confidence: rethink
+calls = []
+fake = lambda question, seed: (calls.append(seed), ("Answer: 3\nConfidence: 0.5", 5))[1]
+samples = sample_item({"id": "x", "question": "q"}, 0, fake, 4)
+assert len(samples) == 5 and len(set(calls)) == 5 and samples[0]["confidence"] == 0.5
+report = score([{"id": "a", "answer": "42"}], {"a": unsure_first}, 0.5)
+assert report["accuracy"] == 1.0 and report["mean_tokens"] == 30 and report["think_again_rate"] == 1.0
+
+print("all checks passed")

@@ -1,0 +1,142 @@
+"""Score a served model on calibrated4b items: accuracy and calibration, single pass and with think-again.
+
+Standard library only; talks to any OpenAI-compatible endpoint (vLLM, SGLang, OpenRouter).
+Every item is sampled 1 + k times, so one run gives the think-again result at every threshold: an item whose first
+confidence is below the threshold answers with the confidence-weighted vote of all its samples and pays for all of them.
+Threshold 0 is the plain single pass.
+"""
+import argparse
+import json
+import os
+import statistics
+import time
+import urllib.error
+import urllib.request
+import zlib
+from concurrent.futures import ThreadPoolExecutor
+
+from generator import make_items
+from scorer import SYSTEM_PROMPT, is_correct, metrics, parse, weighted_vote
+
+THRESHOLDS = (0.0, 0.3, 0.5, 0.7, 0.9, 1.01)  # 0 = never think again, 1.01 = always
+
+
+def build_client(base_url, model, temperature, max_tokens, timeout):
+    """complete(question, seed) -> (reply text, completion tokens). Retries server errors, fails loud on bad requests."""
+    url = base_url.rstrip("/") + "/chat/completions"
+    headers = {"Content-Type": "application/json"}
+    if os.environ.get("OPENAI_API_KEY"):  # only for hosted endpoints; the local eval needs no key
+        headers["Authorization"] = f"Bearer {os.environ['OPENAI_API_KEY']}"
+
+    def complete(question, seed):
+        body = {"model": model, "temperature": temperature, "max_tokens": max_tokens, "seed": seed,
+                "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": question}]}
+        request = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers)
+        for attempt in range(4):
+            try:
+                with urllib.request.urlopen(request, timeout=timeout) as response:
+                    out = json.load(response)
+                return out["choices"][0]["message"]["content"] or "", out.get("usage", {}).get("completion_tokens", 0)
+            except (urllib.error.URLError, TimeoutError) as error:
+                client_error = isinstance(error, urllib.error.HTTPError) and error.code < 500 and error.code != 429
+                if client_error or attempt == 3:
+                    raise
+                time.sleep(2 ** attempt)
+
+    return complete
+
+
+def sample_item(item, seed, complete, k):
+    """1 + k samples of one item, each with its own request seed fixed by (seed, item id, sample index)."""
+    samples = []
+    for j in range(1 + k):
+        text, tokens = complete(item["question"], zlib.crc32(f"{seed}/{item['id']}/{j}".encode()))
+        answer, confidence = parse(text)
+        samples.append({"response": text, "answer": answer, "confidence": confidence, "tokens": tokens})
+    return samples
+
+
+def resolve(samples, threshold):
+    """(answer, confidence, tokens spent, thought again?) for one item. A missing first confidence counts as 0."""
+    first = samples[0]
+    if (first["confidence"] or 0.0) >= threshold:
+        return first["answer"], first["confidence"], first["tokens"], False
+    answer, share = weighted_vote([(s["answer"], s["confidence"]) for s in samples])
+    return answer, share, sum(s["tokens"] for s in samples), True
+
+
+def score(items, samples_by_id, threshold):
+    rows, tokens, rethought = [], 0, 0
+    for item in items:
+        answer, confidence, spent, again = resolve(samples_by_id[item["id"]], threshold)
+        rows.append((confidence, is_correct(answer, item["answer"])))
+        tokens += spent
+        rethought += again
+    return {**metrics(rows), "mean_tokens": tokens / len(items), "think_again_rate": rethought / len(items)}
+
+
+def _mean_and_spread(reports):
+    """Mean and sample standard deviation over seeds, per metric, skipping metrics a seed left undefined."""
+    out = {}
+    for key in reports[0]:
+        values = [r[key] for r in reports if r[key] is not None]
+        if values:
+            out[key] = {"mean": statistics.mean(values), "std": statistics.stdev(values) if len(values) > 1 else 0.0}
+    return out
+
+
+def main():
+    p = argparse.ArgumentParser(description="Score a served model: accuracy, calibration, think-again.")
+    p.add_argument("--model", required=True, help="served model name")
+    p.add_argument("--base_url", default="http://localhost:8000/v1")
+    p.add_argument("--items", help="items JSONL from generator.py; default: generate --n items with --item_seed")
+    p.add_argument("--n", type=int, default=500)
+    p.add_argument("--item_seed", type=int, default=0)
+    p.add_argument("--seeds", default="0,1,2", help="sampling seeds, one full run each")
+    p.add_argument("--k", type=int, default=4, help="extra samples per item for think-again (0 = single pass only)")
+    p.add_argument("--temperature", type=float, default=0.7)
+    p.add_argument("--max_tokens", type=int, default=2048)
+    p.add_argument("--timeout", type=float, default=180)
+    p.add_argument("--workers", type=int, default=32)
+    p.add_argument("--out", required=True, help="output folder")
+    a = p.parse_args()
+
+    if a.items:
+        with open(a.items, encoding="utf-8") as f:
+            items = [json.loads(line) for line in f if line.strip()]
+    else:
+        items = make_items(a.n, a.item_seed)
+    os.makedirs(a.out, exist_ok=True)
+    with open(os.path.join(a.out, "items.jsonl"), "w", encoding="utf-8") as f:
+        f.writelines(json.dumps(item) + "\n" for item in items)
+
+    complete = build_client(a.base_url, a.model, a.temperature, a.max_tokens, a.timeout)
+    thresholds = THRESHOLDS if a.k else (0.0,)
+    per_seed = {}
+    for seed in (int(s) for s in a.seeds.split(",")):
+        with ThreadPoolExecutor(a.workers) as pool:
+            all_samples = list(pool.map(lambda item: sample_item(item, seed, complete, a.k), items))
+        samples_by_id = {item["id"]: s for item, s in zip(items, all_samples)}
+        # "response" is the first sample, so `scorer.py --responses` re-scores the single pass by kind and difficulty.
+        with open(os.path.join(a.out, f"responses_seed{seed}.jsonl"), "w", encoding="utf-8") as f:
+            for item, s in zip(items, all_samples):
+                f.write(json.dumps({"id": item["id"], "response": s[0]["response"], "samples": s}) + "\n")
+        per_seed[seed] = {str(t): score(items, samples_by_id, t) for t in thresholds}
+        print(f"seed {seed}: single-pass accuracy {per_seed[seed]['0.0']['accuracy']:.3f}")
+
+    summary = {str(t): _mean_and_spread([r[str(t)] for r in per_seed.values()]) for t in thresholds}
+    report = {"model": a.model, "n_items": len(items), "k": a.k, "temperature": a.temperature,
+              "seeds": per_seed, "summary": summary}
+    with open(os.path.join(a.out, "report.json"), "w", encoding="utf-8") as f:
+        json.dump(report, f, indent=2)
+
+    print(f"\n{'threshold':>9} {'accuracy':>15} {'brier':>7} {'ece':>7} {'auroc':>7} {'tokens':>8} {'again':>6}")
+    for t in thresholds:
+        s = summary[str(t)]
+        auroc = f"{s['auroc']['mean']:.3f}" if "auroc" in s else "n/a"
+        print(f"{t:>9} {s['accuracy']['mean']:>8.3f} +-{s['accuracy']['std']:.3f} {s['brier']['mean']:>7.3f} "
+              f"{s['ece']['mean']:>7.3f} {auroc:>7} {s['mean_tokens']['mean']:>8.0f} {s['think_again_rate']['mean']:>6.2f}")
+
+
+if __name__ == "__main__":
+    main()

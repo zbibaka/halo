@@ -1,0 +1,31 @@
+# calibrated4b
+
+Generator and scorer for "the 4B that knows when it's wrong". Standard library Python only, no API calls.
+
+```bash
+python generator.py --n 500 --seed 0 --out eval_items.jsonl          # eval: seeds 0-99
+python generator.py --n 20000 --seed 1000 --out train_items.jsonl    # training: seeds 1000+
+python scorer.py --items eval_items.jsonl --responses responses.jsonl
+python test_selfcheck.py
+```
+
+Eval of a served model (vLLM: `vllm serve Qwen/Qwen3-4B-Instruct-2507 --served-model-name base`), 3 seeds,
+single pass plus think-again at every threshold from the same samples:
+
+```bash
+python evaluate.py --model base --base_url http://localhost:8000/v1 --n 500 --item_seed 0 --out results/base
+```
+
+GRPO with the `calibrated_qa` environment (`calibration_env.py`), inside the Halo image, next to a vLLM server:
+
+```bash
+PYTHONPATH=/workspace:/workspace/competition/calibrated4b torchrun --nproc_per_node=N competition/calibrated4b/train_grpo.py <config.yaml>
+PYTHONPATH=/workspace:/workspace/competition/calibrated4b pytest competition/calibrated4b/test_calibration_env.py   # environment test, in the image
+```
+
+- Reply format: `scorer.SYSTEM_PROMPT` (ends with `Answer:` and `Confidence:` lines).
+- `responses.jsonl` rows: `{"id": "s0-00001", "response": "...full model reply..."}`.
+- Report: accuracy, Brier, ECE, AUROC, selective accuracy at 50% and 80% coverage, missing-confidence rate,
+  overall and by kind, difficulty and unanswerable items.
+- Difficulty shift test: train on `--difficulties 1,2,3`, evaluate on 4 and 5.
+- Ship the generated eval file too: Python's `random` can differ across versions.
