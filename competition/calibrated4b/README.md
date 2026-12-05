@@ -16,6 +16,10 @@ single pass plus think-again at every threshold from the same samples:
 python evaluate.py --model base --base_url http://localhost:8000/v1 --n 500 --item_seed 0 --out results/base
 ```
 
+It shows a live progress line and ends by writing `results/base/report.html`: headline numbers, a calibration
+chart, the think-again accuracy-vs-cost curve, accuracy by difficulty and example replies. To put up to three runs
+on one page: `python report_html.py results/base results/sft --out compare.html`.
+
 On Modal (one H100 per job; base eval, SFT data, SFT training with `sft_lora.yaml`, tuned eval) the four commands
 are at the top of `modal_jobs.py`. Needs `pip install modal` and `modal setup` on your machine first.
 
