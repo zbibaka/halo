@@ -9,6 +9,7 @@ import argparse
 import json
 import os
 import statistics
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -16,9 +17,18 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 
 from generator import make_items
+from report_html import write_report
 from scorer import SYSTEM_PROMPT, is_correct, metrics, parse, weighted_vote
 
 THRESHOLDS = (0.0, 0.3, 0.5, 0.7, 0.9, 1.01)  # 0 = never think again, 1.01 = always
+
+
+def progress(seed, done, total, right, elapsed):
+    """One status line: bar, items done, right so far on the first answer, time left."""
+    bar = "#" * round(24 * done / total)
+    left = elapsed / done * (total - done)
+    return (f"seed {seed} [{bar:<24}] {done}/{total} questions | {right} right ({right / done:.0%}) | "
+            f"{elapsed:.0f}s spent, ~{left:.0f}s left")
 
 
 def build_client(base_url, model, temperature, max_tokens, timeout):
@@ -114,8 +124,14 @@ def main():
     thresholds = THRESHOLDS if a.k else (0.0,)
     per_seed = {}
     for seed in (int(s) for s in a.seeds.split(",")):
+        all_samples, right, start = [], 0, time.time()
         with ThreadPoolExecutor(a.workers) as pool:
-            all_samples = list(pool.map(lambda item: sample_item(item, seed, complete, a.k), items))
+            for item, s in zip(items, pool.map(lambda item: sample_item(item, seed, complete, a.k), items)):
+                all_samples.append(s)
+                right += is_correct(s[0]["answer"], item["answer"])
+                print(f"\r{progress(seed, len(all_samples), len(items), right, time.time() - start)}",
+                      end="", file=sys.stderr, flush=True)
+        print(file=sys.stderr)
         samples_by_id = {item["id"]: s for item, s in zip(items, all_samples)}
         # "response" is the first sample, so `scorer.py --responses` re-scores the single pass by kind and difficulty.
         with open(os.path.join(a.out, f"responses_seed{seed}.jsonl"), "w", encoding="utf-8") as f:
@@ -136,6 +152,7 @@ def main():
         auroc = f"{s['auroc']['mean']:.3f}" if "auroc" in s else "n/a"
         print(f"{t:>9} {s['accuracy']['mean']:>8.3f} +-{s['accuracy']['std']:.3f} {s['brier']['mean']:>7.3f} "
               f"{s['ece']['mean']:>7.3f} {auroc:>7} {s['mean_tokens']['mean']:>8.0f} {s['think_again_rate']['mean']:>6.2f}")
+    print(f"\ncharts: {write_report([a.out], os.path.join(a.out, 'report.html'))}  (open it in a browser)")
 
 
 if __name__ == "__main__":
