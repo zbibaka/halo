@@ -8,6 +8,7 @@ Threshold 0 is the plain single pass.
 import argparse
 import json
 import os
+import random
 import statistics
 import sys
 import time
@@ -85,6 +86,23 @@ def score(items, samples_by_id, threshold):
     return {**metrics(rows), "mean_tokens": tokens / len(items), "think_again_rate": rethought / len(items)}
 
 
+def per_item(items, samples_by_id, threshold):
+    """[(1.0 if right else 0.0, tokens spent)] per item, in item order, for the bootstrap."""
+    resolved = [resolve(samples_by_id[item["id"]], threshold) for item in items]
+    return [(float(is_correct(r[0], item["answer"])), r[2]) for r, item in zip(resolved, items)]
+
+
+def bootstrap_ci(runs, base=None, col=0, reps=2000, rng_seed=0):
+    """(mean, low, high) 95% interval. Resamples items (not seeds); each item is averaged over seeds first.
+    col 0 = accuracy, 1 = tokens. With `base` (runs at another threshold), the interval is for the paired difference."""
+    n = len(runs[0])
+    vals = [statistics.mean(r[j][col] for r in runs) - (statistics.mean(r[j][col] for r in base) if base else 0)
+            for j in range(n)]
+    rng = random.Random(rng_seed)
+    means = sorted(statistics.fmean(rng.choices(vals, k=n)) for _ in range(reps))
+    return statistics.fmean(vals), means[int(0.025 * reps)], means[int(0.975 * reps) - 1]
+
+
 def _mean_and_spread(reports):
     """Mean and sample standard deviation over seeds, per metric, skipping metrics a seed left undefined."""
     out = {}
@@ -122,7 +140,7 @@ def main():
 
     complete = build_client(a.base_url, a.model, a.temperature, a.max_tokens, a.timeout)
     thresholds = THRESHOLDS if a.k else (0.0,)
-    per_seed = {}
+    per_seed, runs = {}, {str(t): [] for t in thresholds}
     for seed in (int(s) for s in a.seeds.split(",")):
         all_samples, right, start = [], 0, time.time()
         with ThreadPoolExecutor(a.workers) as pool:
@@ -138,11 +156,16 @@ def main():
             for item, s in zip(items, all_samples):
                 f.write(json.dumps({"id": item["id"], "response": s[0]["response"], "samples": s}) + "\n")
         per_seed[seed] = {str(t): score(items, samples_by_id, t) for t in thresholds}
+        for t in thresholds:
+            runs[str(t)].append(per_item(items, samples_by_id, t))
         print(f"seed {seed}: single-pass accuracy {per_seed[seed]['0.0']['accuracy']:.3f}")
 
     summary = {str(t): _mean_and_spread([r[str(t)] for r in per_seed.values()]) for t in thresholds}
+    # Gain is measured against the single pass; threshold 1.01 (always think again) is the fair "just vote" baseline.
+    ci = {str(t): {"accuracy": bootstrap_ci(runs[str(t)]), "tokens": bootstrap_ci(runs[str(t)], col=1),
+                   **({"accuracy_gain": bootstrap_ci(runs[str(t)], runs["0.0"])} if t else {})} for t in thresholds}
     report = {"model": a.model, "n_items": len(items), "k": a.k, "temperature": a.temperature,
-              "seeds": per_seed, "summary": summary}
+              "seeds": per_seed, "summary": summary, "ci95": ci}
     with open(os.path.join(a.out, "report.json"), "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
 
@@ -152,6 +175,12 @@ def main():
         auroc = f"{s['auroc']['mean']:.3f}" if "auroc" in s else "n/a"
         print(f"{t:>9} {s['accuracy']['mean']:>8.3f} +-{s['accuracy']['std']:.3f} {s['brier']['mean']:>7.3f} "
               f"{s['ece']['mean']:>7.3f} {auroc:>7} {s['mean_tokens']['mean']:>8.0f} {s['think_again_rate']['mean']:>6.2f}")
+    print(f"\n95% intervals over {len(items)} items (bootstrap); gain = accuracy minus single pass:")
+    for t in thresholds:
+        c = ci[str(t)]
+        gain = "gain {:+.3f} [{:+.3f}, {:+.3f}]".format(*c["accuracy_gain"]) if "accuracy_gain" in c else "(baseline)"
+        print(f"{t:>9} accuracy {c['accuracy'][0]:.3f} [{c['accuracy'][1]:.3f}, {c['accuracy'][2]:.3f}]  {gain}  "
+              f"tokens {c['tokens'][0]:.0f} [{c['tokens'][1]:.0f}, {c['tokens'][2]:.0f}]")
     print(f"\ncharts: {write_report([a.out], os.path.join(a.out, 'report.html'))}  (open it in a browser)")
 
 

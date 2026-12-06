@@ -2,7 +2,7 @@
 import random
 
 from audit_overlap import max_similarity, shingles
-from evaluate import resolve, sample_item, score
+from evaluate import bootstrap_ci, per_item, resolve, sample_item, score
 from generator import make_items
 from make_sft_data import build_row
 from scorer import (calibration_reward, grade, is_correct, is_well_formed, metrics, parse, weighted_vote,
@@ -71,6 +71,13 @@ samples = sample_item({"id": "x", "question": "q"}, 0, fake, 4)
 assert len(samples) == 5 and len(set(calls)) == 5 and samples[0]["confidence"] == 0.5
 report = score([{"id": "a", "answer": "42"}], {"a": unsure_first}, 0.5)
 assert report["accuracy"] == 1.0 and report["mean_tokens"] == 30 and report["think_again_rate"] == 1.0
+# Bootstrap interval: half the items gain 1.0 and half gain 0.0, so the mean is 0.5 and the interval is narrow but not a point.
+assert per_item([{"id": "a", "answer": "42"}], {"a": unsure_first}, 0.5) == [(1.0, 30)]
+base, better = [[(0.0, 10)] * 50 + [(1.0, 10)] * 50], [[(1.0, 30)] * 100]
+mean, low, high = bootstrap_ci(better, base)
+assert mean == 0.5 and 0.35 < low < 0.5 < high < 0.65
+assert bootstrap_ci(better, base, col=1) == (20.0, 20.0, 20.0)  # tokens: +20 on every item, no spread
+assert bootstrap_ci(better) == (1.0, 1.0, 1.0)  # no baseline: plain interval of a constant
 
 # SFT rows: target = share of correct samples; the reply is the model's own, relabelled; malformed ones are skipped.
 assert is_well_formed("x\nAnswer: 4\nConfidence: 0.7") and not is_well_formed("Answer: 4") and not is_well_formed("4")
