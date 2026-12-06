@@ -1,10 +1,13 @@
 """Question generator for the calibrated-4B project.
 
 Standard library only and no API calls, so the judges can make fresh items with any new seed.
-Two kinds of item, both with a difficulty knob from 1 (easy) to 5 (hard):
-  arith    multi-step word problems. Harder = more steps, bigger numbers, distractor sentences.
+Two kinds of item, both with a difficulty knob from 1 (easy) to 8 (hard):
+  arith    multi-step word problems. Harder = more steps, bigger numbers, distractor sentences; from level 6
+           the distractor people act too, in the same words as the person asked about.
   passage  questions about fictional groups in a short passage. Harder = more groups and
-           multi-hop questions. Some passage items have a needed fact removed: their answer is "unknown".
+           multi-hop questions; from level 6 a comparison where each side is found through another fact.
+           Some passage items have a needed fact removed: their answer is "unknown".
+Levels 1-5 alone are too easy for Qwen3-4B (about 95% right locally); 6-8 give calibration room to show.
 Fictional names cannot be in any model's pretraining data, so the passage items cannot be contaminated.
 Seed policy: eval uses seeds 0-99, training uses 1000 and up, so train and eval never share a seed.
 """
@@ -21,9 +24,11 @@ UNITS = ["marbles", "coins", "stamps", "shells", "cards", "beads"]
 STEP_PHRASES = {
     "add": ("Then {p} finds {k} more.", "Next, {p} is given {k} more.", "After that, {p} buys {k} more."),
     "sub": ("Then {p} gives away {k}.", "Next, {p} loses {k}.", "After that, {p} trades away {k}."),
-    "mul": ("Then {p}'s collection becomes {k} times as large.", "Next, {p} ends up with {k} times as many.",
+    "mul": ("Then {p}'s collection becomes {k} times as large.",
+            "Next, {p} ends up with {k} times as many as before.",
             "After that, {p}'s pile grows to {k} times its size."),
-    "div": ("Then {p} splits them into {k} equal piles and keeps one.", "Next, {p} keeps one of {k} equal shares.",
+    "div": ("Then {p} splits them into {k} equal piles and keeps one.",
+            "Next, {p} divides them into {k} equal shares and keeps one share.",
             "After that, {p} makes {k} equal groups and keeps one."),
 }
 QUESTION_PHRASES = ("How many {unit} does {p} have now?", "How many {unit} does {p} end up with?",
@@ -50,7 +55,7 @@ def arith_item(rng, difficulty):
     value = rng.randint(5, 10 * difficulty + 10)
     sentences = [f"{person} has {value} {unit}."]
     for _ in range(difficulty + 1):
-        ops = ["add", "mul"]
+        ops = ["add", "mul"] if value < 5000 else ["add"]  # keeps answers human-sized at levels 6-8
         if value > 2:
             ops.append("sub")
         divisors = [k for k in range(2, 7) if value % k == 0]
@@ -71,7 +76,12 @@ def arith_item(rng, difficulty):
             value //= k
         sentences.append(rng.choice(STEP_PHRASES[op]).format(p=person, k=k))
     for other in others:  # distractors: numbers that do not matter
-        sentences.insert(rng.randint(1, len(sentences)), f"{other} has {rng.randint(3, 99)} {unit}.")
+        at = rng.randint(1, len(sentences))
+        sentences.insert(at, f"{other} has {rng.randint(3, 99)} {unit}.")
+        if difficulty >= 6:  # a decoy step, after that person's first sentence; add/mul only so it never goes negative
+            op = rng.choice(("add", "mul"))
+            k = rng.randint(2, 4) if op == "mul" else rng.randint(2, 10 * difficulty)
+            sentences.insert(rng.randint(at + 1, len(sentences)), rng.choice(STEP_PHRASES[op]).format(p=other, k=k))
     question = " ".join(sentences) + " " + rng.choice(QUESTION_PHRASES).format(unit=unit, p=person)
     return {"question": question, "answer": str(value), "answerable": True}
 
@@ -91,7 +101,8 @@ def passage_item(rng, difficulty, unanswerable):
         facts[(group, "members")] = f"{title} has {data[group]['members']} members."
         facts[(group, "leader")] = f"{title} is led by {leader}."
 
-    shapes = ["direct"] if difficulty <= 2 else ["direct", "hop"] if difficulty == 3 else ["hop", "compare"]
+    shapes = (["direct"] if difficulty <= 2 else ["direct", "hop"] if difficulty == 3
+              else ["hop", "compare"] if difficulty <= 5 else ["hop_compare"])
     shape = rng.choice(shapes)
     group = rng.choice(groups)
     if shape == "direct":
@@ -112,8 +123,13 @@ def passage_item(rng, difficulty, unanswerable):
         a, b = rng.sample(groups, 2)
         if data[a]["members"] < data[b]["members"]:
             a, b = b, a
-        question = f"How many more members does {a} have than {b}?"
         answer, needed = data[a]["members"] - data[b]["members"], [(a, "members"), (b, "members")]
+        if shape == "compare":
+            question = f"How many more members does {a} have than {b}?"
+        else:  # hop_compare: each side named through another fact
+            question = (f"How many more members does the group led by {data[a]['leader']} have than "
+                        f"the group based in {data[b]['city']}?")
+            needed += [(a, "leader"), (b, "city")]
 
     if unanswerable:
         del facts[rng.choice(needed)]
@@ -124,7 +140,7 @@ def passage_item(rng, difficulty, unanswerable):
     return {"question": text, "answer": str(answer), "answerable": not unanswerable}
 
 
-def make_items(n, seed, difficulties=(1, 2, 3, 4, 5), kinds=("arith", "passage"), unanswerable_rate=0.25):
+def make_items(n, seed, difficulties=(1, 2, 3, 4, 5, 6, 7, 8), kinds=("arith", "passage"), unanswerable_rate=0.25):
     rng = random.Random(seed)
     items = []
     for i in range(n):
@@ -142,7 +158,7 @@ def main():
     p = argparse.ArgumentParser(description="Write seeded questions to a JSONL file.")
     p.add_argument("--n", type=int, default=500)
     p.add_argument("--seed", type=int, default=0)
-    p.add_argument("--difficulties", default="1,2,3,4,5")
+    p.add_argument("--difficulties", default="1,2,3,4,5,6,7,8")
     p.add_argument("--kinds", default="arith,passage")
     p.add_argument("--unanswerable-rate", type=float, default=0.25)
     p.add_argument("--out", required=True)

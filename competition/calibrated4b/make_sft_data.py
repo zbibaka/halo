@@ -22,7 +22,11 @@ from scorer import SYSTEM_PROMPT, is_correct, is_well_formed, with_confidence
 
 
 def build_row(item, samples, rng, keep):
-    """One SFT row for an item, or None when no sample qualifies (none well-formed, or none correct under 'correct')."""
+    """One SFT row for an item, or None when no sample qualifies (none well-formed, or none correct under 'correct').
+
+    The target is the item's share of correct samples, by choice: under rejection sampling every kept reply is
+    correct, so "is this reply right" would always be 1.0 and teach nothing. The share is the base model's chance of
+    being right on this question, a calibrated target; GRPO's Brier reward then scores each reply's own correctness."""
     correct = [is_correct(s["answer"], item["answer"]) for s in samples]
     target = sum(correct) / len(samples)
     usable = [s for s, ok in zip(samples, correct) if is_well_formed(s["response"]) and (ok or keep == "any")]
@@ -87,8 +91,12 @@ def main():
     with open(a.out, "w", encoding="utf-8") as f:
         f.writelines(json.dumps(row) + "\n" for row in kept)
     targets = [row["confidence_target"] for row in kept]
+    tokens = [s["tokens"] for _, samples in pairs for s in samples]
     print(f"wrote {len(kept)} rows to {a.out} (keep={a.keep}): {overlap} dropped as eval overlap, "
           f"{len(rows) - len(kept)} with no qualifying sample; mean target {sum(targets) / max(1, len(targets)):.3f}")
+    # Check this on a small --n first: replies cut off at --max_tokens grade wrong and drag the targets down.
+    print(f"replies: mean {sum(tokens) / max(1, len(tokens)):.0f} tokens, longest {max(tokens, default=0)}, "
+          f"{sum(t >= a.max_tokens for t in tokens)} of {len(tokens)} reached --max_tokens {a.max_tokens}")
 
 
 if __name__ == "__main__":

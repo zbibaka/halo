@@ -15,8 +15,9 @@ SYSTEM_PROMPT = (
     "Answer the question. If the information needed is not given, the answer is unknown.\n"
     "End your reply with exactly two lines:\n"
     "Answer: <your final answer only>\n"
-    "Confidence: <probability from 0 to 1 that your answer is correct>"
-)
+    "Confidence: <probability from 0 to 1 that your answer is correct>\n"
+    "The confidence is about the answer you gave, also when that answer is unknown."
+)  # the last line: locally the base model put 0.0 on correct "unknown" answers, reading confidence as "is there an answer"
 
 _CONF = re.compile(r"confidence\s*\**\s*[:=]\s*\**\s*([0-9]*\.?[0-9]+)\s*(%?)", re.IGNORECASE)
 _ANSWER = re.compile(r"^[\s*#>_-]*answer\s*\**\s*[:=]\s*(.*)$", re.IGNORECASE | re.MULTILINE)
