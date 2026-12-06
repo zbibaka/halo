@@ -25,7 +25,7 @@ STEP_PHRASES = {
     "add": ("Then {p} finds {k} more.", "Next, {p} is given {k} more.", "After that, {p} buys {k} more."),
     "sub": ("Then {p} gives away {k}.", "Next, {p} loses {k}.", "After that, {p} trades away {k}."),
     "mul": ("Then {p}'s collection becomes {k} times as large.",
-            "Next, {p} ends up with {k} times as many as before.",
+            "Next, {p}'s pile is multiplied by {k}.",  # "ends up with k times as many" read as a final total
             "After that, {p}'s pile grows to {k} times its size."),
     "div": ("Then {p} splits them into {k} equal piles and keeps one.",
             "Next, {p} divides them into {k} equal shares and keeps one share.",

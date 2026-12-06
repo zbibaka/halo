@@ -46,9 +46,10 @@ PYTHONPATH=/workspace:/workspace/competition/calibrated4b pytest competition/cal
 - Report: accuracy, Brier, ECE, AUROC, selective accuracy at 50% and 80% coverage, missing-confidence rate,
   overall and by kind, difficulty and unanswerable items.
 - Train-vs-eval overlap: `python audit_overlap.py` (add `--mask_numbers` to compare templates only). On 4000
-  training items (seed 1000) vs 500 eval items (seed 0), levels 1-8: 0 exact duplicates, max 5-gram Jaccard 0.28
-  (near-duplicate starts at 0.8), 10% of eval items share a 13-word run with a training item. Those runs are template
-  words around a small number, no names or facts (e.g. "ends up with 4 times as many as before how many marbles does").
+  training items (seed 1000) vs 500 eval items (seed 0), levels 1-8: 0 exact duplicates, max 5-gram Jaccard 0.27
+  (near-duplicate starts at 0.8), 6.4% of eval items share a 13-word run with a training item. Those runs are template
+  words around a year or small number, no names or facts (e.g. "founded in 1720 question how many more members does
+  the group led by").
 - Difficulty shift test: train on `--difficulties 1,2,3,4,5`, evaluate on 6 to 8.
 - SFT data is the costly sampling job (4000 items x 8 samples): run it on `--n 100` first. It prints the mean and
   longest reply and how many hit `--max_tokens`; cut-off replies grade wrong and pull the confidence targets down.
