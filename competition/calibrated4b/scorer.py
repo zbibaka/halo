@@ -62,6 +62,9 @@ def says_unknown(answer):
 
 
 def is_correct(answer, gold):
+    # shortcut: several accepted answers (real datasets) are joined by " | "; fine while no gold contains " | "
+    if " | " in gold:
+        return any(is_correct(answer, g) for g in gold.split(" | "))
     if normalize(gold) == "unknown":
         return says_unknown(answer)
     if says_unknown(answer):

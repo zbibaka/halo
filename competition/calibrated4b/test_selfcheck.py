@@ -5,6 +5,7 @@ from audit_overlap import max_similarity, shingles
 from evaluate import bootstrap_ci, per_item, resolve, sample_item, score
 from generator import make_items
 from make_sft_data import build_row
+from make_transfer_items import gsm8k_items, squad_items
 from scorer import (calibration_reward, grade, is_correct, is_well_formed, metrics, parse, weighted_vote,
                     with_confidence)
 
@@ -102,5 +103,17 @@ assert max_similarity([a, b], [a], 5) == [(1.0, 0), (0.0, -1)]
 assert max_similarity([a.replace("12", "77")], [a], 5)[0][0] < 1.0
 assert max_similarity([a.replace("12", "77")], [a], 5, mask_numbers=True)[0][0] == 1.0
 assert shingles("one two", 5) == {("one", "two")}  # short text still yields one shingle
+
+# Transfer items: SQuAD 2.0 keeps every accepted answer, unanswerable becomes "unknown"; GSM8K keeps the #### number.
+squad = {"data": [{"paragraphs": [{"context": "Kova Bay was settled in 1820.", "qas": [
+    {"id": "q1", "question": "When was Kova Bay settled?", "is_impossible": False,
+     "answers": [{"text": "1820"}, {"text": "in 1820"}, {"text": "1820"}]},
+    {"id": "q2", "question": "Who settled it?", "is_impossible": True, "answers": []}]}]}]}
+s1, s2 = squad_items(squad)
+assert s1["answer"] == "1820 | in 1820" and is_correct("In 1820.", s1["answer"]) and not is_correct("1821", s1["answer"])
+assert s2["answer"] == "unknown" and not s2["answerable"] and s1["question"].startswith("Passage:\nKova Bay")
+assert is_correct("the late 1990s", "late 1990s | 1990s") and not is_correct("1980s", "late 1990s | 1990s")
+(g,) = gsm8k_items([{"question": "Ana has 3 boxes of 400 pens. How many pens?", "answer": "3*400=1200\n#### 1,200"}])
+assert g["answer"] == "1200" and is_correct("1,200 pens", g["answer"])
 
 print("all checks passed")

@@ -50,6 +50,9 @@ PYTHONPATH=/workspace:/workspace/competition/calibrated4b pytest competition/cal
   (near-duplicate starts at 0.8), 6.4% of eval items share a 13-word run with a training item. Those runs are template
   words around a year or small number, no names or facts (e.g. "founded in 1720 question how many more members does
   the group led by").
+- Transfer test (real questions, never trained on): `make_transfer_items.py` turns SQuAD 2.0 dev (passages, half
+  unanswerable) and GSM8K test (word problems) into items; download links in its docstring. Then
+  `python evaluate.py --model base --items transfer_items.jsonl --out results/base-transfer`, same for the tuned model.
 - Difficulty shift test: train on `--difficulties 1,2,3,4,5`, evaluate on 6 to 8.
 - SFT data is the costly sampling job (4000 items x 8 samples): run it on `--n 100` first. It prints the mean and
   longest reply and how many hit `--max_tokens`; cut-off replies grade wrong and pull the confidence targets down.
