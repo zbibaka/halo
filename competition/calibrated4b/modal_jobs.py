@@ -31,7 +31,9 @@ _code = Path(__file__).parent
 vllm_image = (
     modal.Image.from_registry("public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0")
     .entrypoint([])
-    .run_commands(f"python3 -m pip install --no-cache-dir 'modal=={modal.__version__}'")
+    # The image has python3 but no `python`, and Modal finds the Image's Python through `python`.
+    .run_commands("ln -sf /usr/bin/python3 /usr/local/bin/python",
+                  f"python3 -m pip install --no-cache-dir 'modal=={modal.__version__}'")
     .env({"VLLM_SERVER_DEV_MODE": "0", **_caches})
     .add_local_dir(_code, CODE, ignore=["__pycache__"])
 )
