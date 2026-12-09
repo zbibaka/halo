@@ -20,6 +20,10 @@ It shows a live progress line and ends by writing `results/base/report.html`: he
 chart, the think-again accuracy-vs-cost curve, accuracy by difficulty and example replies. To put up to three runs
 on one page: `python report_html.py results/base results/sft --out compare.html`.
 
+Dashboard: add `--dashboard` to a local `evaluate.py` run and the browser opens a live page (tiles turn green or red
+as answers land, live counters, calibration chart; click a tile for the full replies). For any finished run, older
+ones too: `python dashboard.py results/base`. It serves on 127.0.0.1 only.
+
 On Modal (one H100 per job; base eval, SFT data, SFT training with `sft_lora.yaml`, tuned eval) the four commands
 are at the top of `modal_jobs.py`. Needs `pip install modal` and `modal setup` on your machine first.
 
