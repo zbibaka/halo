@@ -49,13 +49,17 @@ def _sample_items(a):
     for path in a.exclude:
         with open(path, encoding="utf-8") as f:
             excluded.update(json.loads(line)["question"] for line in f if line.strip())
-    items = [item for item in make_items(a.n, a.item_seed) if item["question"] not in excluded]
+    extra = []
+    for path in a.extra_items:  # real train-split items (make_transfer_items.py --tag -train), mixed in as they are
+        with open(path, encoding="utf-8") as f:
+            extra += [json.loads(line) for line in f if line.strip()]
+    items = [item for item in make_items(a.n, a.item_seed) + extra if item["question"] not in excluded]
     complete = build_client(a.base_url, a.model, a.temperature, a.max_tokens, a.timeout)
     with ThreadPoolExecutor(a.workers) as pool:
         all_samples = list(pool.map(lambda item: sample_item(item, a.item_seed, complete, a.samples - 1), items))
     with open(os.path.splitext(a.out)[0] + ".samples.jsonl", "w", encoding="utf-8") as f:
         f.writelines(json.dumps({"item": item, "samples": s}) + "\n" for item, s in zip(items, all_samples))
-    return list(zip(items, all_samples)), a.n - len(items)
+    return list(zip(items, all_samples)), a.n + len(extra) - len(items)
 
 
 def main():
@@ -68,6 +72,7 @@ def main():
     p.add_argument("--n", type=int, default=4000)
     p.add_argument("--item_seed", type=int, default=1000, help="training seeds are 1000+, eval seeds 0-99")
     p.add_argument("--samples", type=int, default=8)
+    p.add_argument("--extra_items", nargs="*", default=[], help="items JSONL files to add to the generated items")
     p.add_argument("--exclude", nargs="*", default=[], help="items JSONL files whose questions must not be trained on")
     p.add_argument("--temperature", type=float, default=0.7)
     p.add_argument("--max_tokens", type=int, default=2048)

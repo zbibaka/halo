@@ -115,6 +115,7 @@ assert s2["answer"] == "unknown" and not s2["answerable"] and s1["question"].sta
 assert is_correct("the late 1990s", "late 1990s | 1990s") and not is_correct("1980s", "late 1990s | 1990s")
 (g,) = gsm8k_items([{"question": "Ana has 3 boxes of 400 pens. How many pens?", "answer": "3*400=1200\n#### 1,200"}])
 assert g["answer"] == "1200" and is_correct("1,200 pens", g["answer"])
+assert gsm8k_items([{"question": "q", "answer": "#### 3"}], "-train")[0]["id"] == "gsm8k-train-00000"  # never clashes with test ids
 
 # Dashboard: a live run reads live.jsonl (skipping a half-written last line); an older run reads the responses files.
 import json, os, tempfile

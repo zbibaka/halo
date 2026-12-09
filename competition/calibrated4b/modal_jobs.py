@@ -92,15 +92,15 @@ def run_eval(label: str = "base", adapter: str = "", n: int = 500, seeds: str = 
 
 
 @app.function(image=vllm_image, gpu=GPU, volumes={ROOT: volume}, timeout=6 * 3600)
-def make_sft_data(n: int = 4000, samples: int = 8):
-    """Sample the base model on training items; rows land in data/sft_train.jsonl."""
+def make_sft_data(n: int = 4000, samples: int = 8, extra: str = "", out: str = "data/sft_train.jsonl"):
+    """Sample the base model on training items (plus `extra`, a real-items file on the Volume); rows land in `out`."""
     eval_items = Path(ROOT, "results/base/items.jsonl")
     if not eval_items.exists():
         raise SystemExit("Run `run_eval --label base` first: its items.jsonl is the eval set the SFT data must avoid.")
     _make_dirs()
     with _vllm():
-        _run("make_sft_data.py", "--model", "base", "--n", n, "--samples", samples,
-             "--exclude", eval_items, "--out", f"{ROOT}/data/sft_train.jsonl")
+        _run("make_sft_data.py", "--model", "base", "--n", n, "--samples", samples, "--exclude", eval_items,
+             *(["--extra_items", f"{ROOT}/{extra}"] if extra else []), "--out", f"{ROOT}/{out}")
     volume.commit()
 
 
