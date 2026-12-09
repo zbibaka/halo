@@ -50,7 +50,7 @@ def _sample_items(a):
         with open(path, encoding="utf-8") as f:
             excluded.update(json.loads(line)["question"] for line in f if line.strip())
     extra = []
-    for path in a.extra_items:  # real train-split items (make_transfer_items.py --tag -train), mixed in as they are
+    for path in a.extra_items:  # real train-split items (make_transfer_items.py --tag=-train), mixed in as they are
         with open(path, encoding="utf-8") as f:
             extra += [json.loads(line) for line in f if line.strip()]
     items = [item for item in make_items(a.n, a.item_seed) + extra if item["question"] not in excluded]

@@ -5,7 +5,7 @@ One real twin per generated kind, in the same item format, so `evaluate.py --ite
           passage, and their answer is "unknown". Twin of our passage items.
   gsm8k   GSM8K test (MIT): grade-school word problems with a number answer. Twin of our arith items.
 The dev/test parts are never trained on. The train parts (train-v2.0.json, GSM8K train.jsonl) can be converted the
-same way with `--tag -train` and mixed into SFT data with `make_sft_data.py --extra_items`. Standard library only.
+same way with `--tag=-train` (with the "=") and mixed into SFT data with `make_sft_data.py --extra_items`. Standard library only.
 
 Download the two files first (about 4.4 MB and 0.7 MB):
   https://rajpurkar.github.io/SQuAD-explorer/dataset/dev-v2.0.json
