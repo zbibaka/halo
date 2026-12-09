@@ -11,6 +11,7 @@ import os
 import random
 import statistics
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -127,6 +128,7 @@ def main():
     p.add_argument("--timeout", type=float, default=180)
     p.add_argument("--workers", type=int, default=32)
     p.add_argument("--out", required=True, help="output folder")
+    p.add_argument("--dashboard", action="store_true", help="open the live dashboard in the browser (local runs)")
     a = p.parse_args()
 
     if a.items:
@@ -141,11 +143,23 @@ def main():
     complete = build_client(a.base_url, a.model, a.temperature, a.max_tokens, a.timeout)
     thresholds = THRESHOLDS if a.k else (0.0,)
     per_seed, runs = {}, {str(t): [] for t in thresholds}
-    for seed in (int(s) for s in a.seeds.split(",")):
+    seeds, run_start = [int(s) for s in a.seeds.split(",")], time.time()
+    # Live files for dashboard.py: one line per answered item, written as it lands.
+    with open(os.path.join(a.out, "live_meta.json"), "w", encoding="utf-8") as f:
+        json.dump({"model": a.model, "k": a.k, "seeds": seeds, "started": run_start}, f)
+    live = open(os.path.join(a.out, "live.jsonl"), "w", encoding="utf-8")
+    if a.dashboard:
+        from dashboard import serve
+        server, url = serve(a.out)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        print(f"live dashboard: {url}", file=sys.stderr)
+    for seed in seeds:
         all_samples, right, start = [], 0, time.time()
         with ThreadPoolExecutor(a.workers) as pool:
             for item, s in zip(items, pool.map(lambda item: sample_item(item, seed, complete, a.k), items)):
                 all_samples.append(s)
+                live.write(json.dumps({"seed": seed, "id": item["id"], "t": time.time() - run_start, "samples": s}) + "\n")
+                live.flush()
                 right += is_correct(s[0]["answer"], item["answer"])
                 print(f"\r{progress(seed, len(all_samples), len(items), right, time.time() - start)}",
                       end="", file=sys.stderr, flush=True)
@@ -182,6 +196,14 @@ def main():
         print(f"{t:>9} accuracy {c['accuracy'][0]:.3f} [{c['accuracy'][1]:.3f}, {c['accuracy'][2]:.3f}]  {gain}  "
               f"tokens {c['tokens'][0]:.0f} [{c['tokens'][1]:.0f}, {c['tokens'][2]:.0f}]")
     print(f"\ncharts: {write_report([a.out], os.path.join(a.out, 'report.html'))}  (open it in a browser)")
+    live.close()
+    if a.dashboard:  # keep the page alive to explore the finished run
+        print(f"dashboard still open at {url}  (Ctrl+C to close)")
+        try:
+            while True:
+                time.sleep(1)
+        except KeyboardInterrupt:
+            server.shutdown()
 
 
 if __name__ == "__main__":

@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>calibrated4b dashboard</title>
+<style>
+:root { --page:#f9f9f9; --surface:#ffffff; --ink:#191919; --ink2:#666666; --grid:#e7e7e7; --axis:#c2c2c2;
+        --good:#0aac23; --bad:#dc3c3d; --accent:#257de0; --shadow:0 1px 3px rgba(0,0,0,.08); }
+@media (prefers-color-scheme: dark) {
+  :root { --page:#0b0b0b; --surface:#191919; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --axis:#474747;
+          --accent:#338ced; --shadow:none; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--page); color:var(--ink); font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display:flex; align-items:center; gap:16px; padding:18px 24px 12px; flex-wrap:wrap; }
+h1 { font-size:20px; margin:0; }
+.sub { color:var(--ink2); font-size:13px; }
+.badge { padding:3px 10px; border-radius:99px; font-weight:600; font-size:12px; background:var(--surface); border:1px solid var(--axis); }
+.badge.live::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--bad);
+                      margin-right:6px; animation:pulse 1.2s infinite; }
+@keyframes pulse { 50% { opacity:.15; } }
+.progress { flex:1 1 260px; display:flex; align-items:center; gap:10px; color:var(--ink2); font-size:13px; }
+.bar { flex:1; height:10px; background:var(--grid); border-radius:99px; overflow:hidden; }
+.bar > i { display:block; height:100%; width:0; background:var(--accent); transition:width .6s; }
+.cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; padding:0 24px; }
+.card { background:var(--surface); border-radius:12px; padding:14px 16px; box-shadow:var(--shadow); }
+.card b { display:block; font-size:32px; line-height:1.1; font-variant-numeric:tabular-nums; }
+.card span { color:var(--ink2); font-size:12px; }
+.card.warn b { color:var(--bad); }
+main { display:grid; grid-template-columns:minmax(0, 1fr) 400px; gap:16px; padding:16px 24px 32px; }
+@media (max-width: 980px) { main { grid-template-columns:1fr; } }
+.panel { background:var(--surface); border-radius:12px; padding:14px 16px; box-shadow:var(--shadow); margin-bottom:16px; }
+.panel h2 { font-size:15px; margin:0 0 2px; }
+.panel p.hint { margin:0 0 10px; color:var(--ink2); font-size:12px; }
+.filters { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+.chip { border:1px solid var(--axis); background:none; color:var(--ink); border-radius:99px; padding:4px 12px; cursor:pointer; font:inherit; font-size:13px; }
+.chip[aria-pressed="true"] { background:var(--ink); color:var(--surface); border-color:var(--ink); }
+select, input[type="search"] { font:inherit; font-size:13px; padding:4px 8px; border-radius:8px; border:1px solid var(--axis); background:var(--surface); color:var(--ink); }
+.wall { display:grid; grid-template-columns:repeat(auto-fill, minmax(48px, 1fr)); gap:6px; }
+.tile { aspect-ratio:1; border:0; border-radius:8px; color:#fff; font:600 13px/1 system-ui, sans-serif; cursor:pointer; padding:0;
+        display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; animation:pop .35s ease-out; }
+.tile small { font-weight:500; font-size:10px; opacity:.92; }
+.tile.ok { background:var(--good); }
+.tile.no { background:var(--bad); }
+.tile.over { outline:3px solid var(--ink); outline-offset:1px; }
+.tile.sel { outline:3px solid var(--accent); outline-offset:1px; }
+.tile.wait { background:var(--grid); cursor:default; animation:none; }
+.tile.still { animation:none; }
+@keyframes pop { from { transform:scale(.3); opacity:0; } to { transform:scale(1); opacity:1; } }
+.legend { display:flex; gap:14px; flex-wrap:wrap; color:var(--ink2); font-size:12px; margin-top:12px; }
+.legend i { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-2px; margin-right:5px; }
+.empty { color:var(--ink2); padding:20px 0; }
+svg { width:100%; height:auto; display:block; }
+svg text { fill:var(--ink2); font:11px system-ui, sans-serif; }
+svg text.title { font-size:12px; }
+#tip { position:fixed; pointer-events:none; background:var(--ink); color:var(--surface); padding:7px 10px; border-radius:6px;
+       font-size:12px; max-width:320px; display:none; z-index:10; white-space:pre-line; }
+#detail { position:fixed; top:0; right:0; bottom:0; width:min(620px, 100%); background:var(--surface); box-shadow:-8px 0 24px rgba(0,0,0,.18);
+          transform:translateX(105%); transition:transform .25s; overflow-y:auto; padding:20px 24px; z-index:5; }
+#detail.open { transform:none; }
+#detail h3 { margin:0 0 4px; font-size:16px; padding-right:90px; }
+#detail .close { position:absolute; top:14px; right:16px; }
+.q { white-space:pre-wrap; background:var(--page); border-radius:8px; padding:10px 12px; margin:10px 0; }
+.answer { border:1px solid var(--grid); border-radius:10px; padding:10px 12px; margin:8px 0; }
+.answer .head { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.mark { font-weight:700; padding:1px 8px; border-radius:99px; color:#fff; font-size:12px; }
+.mark.ok { background:var(--good); } .mark.no { background:var(--bad); }
+pre { white-space:pre-wrap; font:12px/1.5 ui-monospace, Consolas, monospace; margin:8px 0 0; max-height:340px; overflow:auto; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="title">calibrated4b</h1>
+    <div class="sub" id="model">loading…</div>
+  </div>
+  <span class="badge" id="status">…</span>
+  <div class="progress"><div class="bar"><i id="bar"></i></div><span id="eta"></span></div>
+</header>
+
+<section class="cards" id="cards" aria-live="polite"></section>
+
+<main>
+  <div>
+    <div class="panel">
+      <h2>Every question</h2>
+      <p class="hint">One tile per question (first answer). Click a tile to read the question, the model's replies and its think-again tries.</p>
+      <div class="filters" role="toolbar" aria-label="Filters">
+        <button class="chip" data-f="all" aria-pressed="true">All</button>
+        <button class="chip" data-f="wrong" aria-pressed="false">Wrong</button>
+        <button class="chip" data-f="over" aria-pressed="false">Wrong but sure</button>
+        <button class="chip" data-f="unsure" aria-pressed="false">Unsure (&lt; 70%)</button>
+        <button class="chip" data-f="unknown" aria-pressed="false">Answer is "unknown"</button>
+        <select id="kind" aria-label="Kind"><option value="">all kinds</option></select>
+        <select id="level" aria-label="Level"><option value="">all levels</option></select>
+        <input type="search" id="search" placeholder="search text…" aria-label="Search questions and answers">
+      </div>
+      <div class="wall" id="wall"></div>
+      <div class="legend">
+        <span><i style="background:var(--good)"></i>✓ right</span>
+        <span><i style="background:var(--bad)"></i>✗ wrong</span>
+        <span><i style="background:var(--bad);outline:2px solid var(--ink);outline-offset:1px"></i>wrong but ≥ 90% sure</span>
+        <span><i style="background:var(--grid)"></i>not answered yet</span>
+        <span>number = how sure it said it was (%)</span>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="panel">
+      <h2>Does it know when it's wrong?</h2>
+      <p class="hint">Each dot groups answers by how sure the model said it was. On the dashed line = honest. Red stick = more sure than right.</p>
+      <div id="calib"></div>
+    </div>
+    <div class="panel">
+      <h2>Right by level</h2>
+      <p class="hint">Share of first answers right, per difficulty level ("real" = SQuAD / GSM8K questions).</p>
+      <div id="levels"></div>
+    </div>
+  </div>
+</main>
+
+<aside id="detail" role="dialog" aria-labelledby="d-title">
+  <button class="chip close" id="close" aria-label="Close">Close ✕</button>
+  <div id="d-body"></div>
+</aside>
+<div id="tip" role="tooltip"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct = x => x == null || isNaN(x) ? "–" : Math.round(x * 100) + "%";
+const fmt = s => s == null ? "–" : s < 90 ? Math.round(s) + " s" : Math.round(s / 60) + " min";
+const first = r => r.samples[0];
+const sure = r => first(r).confidence;
+const over = r => !first(r).correct && (sure(r) ?? 0) >= 0.9;
+const levelName = d => Number(d) === 0 ? "real" : "level " + d;
+
+let D = { rows: [] }, filter = "all", selected = -1, shown = -1;
+
+function visible(r) {
+  const kind = $("#kind").value, level = $("#level").value, text = $("#search").value.trim().toLowerCase();
+  if (kind && r.kind !== kind) return false;
+  if (level !== "" && String(r.difficulty) !== level) return false;
+  if (text && !(r.question + " " + r.gold + " " + first(r).answer).toLowerCase().includes(text)) return false;
+  if (filter === "wrong") return !first(r).correct;
+  if (filter === "over") return over(r);
+  if (filter === "unsure") return (sure(r) ?? 0) < 0.7;
+  if (filter === "unknown") return r.gold === "unknown";
+  return true;
+}
+const plain = () => filter === "all" && !$("#kind").value && $("#level").value === "" && !$("#search").value.trim();
+
+function tile(r, i, still) {
+  const ok = first(r).correct, c = sure(r);
+  return `<button class="tile ${ok ? "ok" : "no"}${over(r) ? " over" : ""}${i === selected ? " sel" : ""}${still ? " still" : ""}"
+    data-i="${i}" aria-label="Question ${i + 1}: ${ok ? "right" : "wrong"}, ${c == null ? "no confidence" : pct(c) + " sure"}">
+    ${ok ? "✓" : "✗"}<small>${c == null ? "?" : Math.round(c * 100)}</small></button>`;
+}
+
+function drawWall(full) {
+  const wall = $("#wall");
+  if (full) {
+    const tiles = D.rows.map((r, i) => visible(r) ? tile(r, i, true) : "").join("");
+    const waiting = plain() ? Math.max(0, (D.total || 0) - D.rows.length) : 0;
+    wall.innerHTML = tiles + '<button class="tile wait" tabindex="-1" aria-hidden="true"></button>'.repeat(waiting)
+      || '<div class="empty">No question matches these filters yet.</div>';
+  } else {  // new rows only: they replace waiting tiles, so the wall fills up in place
+    for (let i = shown + 1; i < D.rows.length; i++) {
+      if (!visible(D.rows[i])) continue;
+      const slot = wall.querySelector(".tile.wait"), html = tile(D.rows[i], i, false);
+      if (slot) { slot.insertAdjacentHTML("beforebegin", html); slot.remove(); }
+      else wall.insertAdjacentHTML("beforeend", html);
+    }
+  }
+  shown = D.rows.length - 1;
+}
+
+function cards() {
+  const n = D.rows.length, right = D.rows.filter(r => first(r).correct).length;
+  const confs = D.rows.map(sure).filter(c => c != null);
+  const brier = n ? D.rows.reduce((a, r) => a + ((sure(r) ?? 0.5) - (first(r).correct ? 1 : 0)) ** 2, 0) / n : null;
+  const items = [
+    ["Answered", `${n}/${D.total ?? "?"}`, D.running ? (n ? `~${fmt(D.elapsed / n * (D.total - n))} left` : "starting…") : D.elapsed == null ? "finished" : `took ${fmt(D.elapsed)}`],
+    ["Right (first answer)", pct(n ? right / n : null), `${right} of ${n}`],
+    ["Says it is sure", pct(confs.length ? confs.reduce((a, b) => a + b, 0) / confs.length : null), "average confidence"],
+    ["Wrong but ≥ 90% sure", String(D.rows.filter(over).length), "overconfident answers", "warn"],
+    ["Brier score", brier == null ? "–" : brier.toFixed(3), "lower is better · 0 = perfect"],
+  ];
+  if (D.k) items.push(["With a think-again vote", pct(n ? D.rows.filter(r => r.vote.correct).length / n : null), `vote of ${D.k + 1} answers`]);
+  $("#cards").innerHTML = items.map(([label, big, small, cls]) =>
+    `<div class="card ${cls || ""}"><span>${label}</span><b>${big}</b><span>${small}</span></div>`).join("");
+}
+
+function calib() {
+  const W = 400, H = 300, L = 56, R = 14, T = 12, B = 46, w = W - L - R, h = H - T - B;
+  const X = v => L + v * w, Y = v => T + (1 - v) * h;
+  const bins = Array.from({ length: 10 }, () => []);
+  D.rows.forEach(r => { const c = sure(r); if (c != null) bins[Math.min(9, Math.floor(c * 10))].push(r); });
+  const most = Math.max(1, ...bins.map(b => b.length));
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Calibration chart: stated confidence against share right">`;
+  for (const v of [0, 0.25, 0.5, 0.75, 1]) {
+    s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/>`;
+    s += `<text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${v * 100}%</text>`;
+    s += `<text x="${X(v)}" y="${T + h + 16}" text-anchor="middle">${v * 100}%</text>`;
+  }
+  s += `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="var(--axis)" stroke-width="1.5" stroke-dasharray="5 5"/>`;
+  s += `<text x="${X(0.3)}" y="${Y(0.3) - 8}" transform="rotate(-35 ${X(0.3)} ${Y(0.3) - 8})">honest</text>`;
+  bins.forEach((b, k) => {
+    if (!b.length) return;
+    const c = b.reduce((a, r) => a + sure(r), 0) / b.length, acc = b.filter(r => first(r).correct).length / b.length;
+    const tip = `Said ${k * 10}-${k * 10 + 10}% sure: ${b.length} answers\nwas right ${pct(acc)} of the time`;
+    if (Math.abs(c - acc) > 0.01)
+      s += `<line x1="${X(c)}" x2="${X(c)}" y1="${Y(c)}" y2="${Y(acc)}" stroke="${acc < c ? "var(--bad)" : "var(--good)"}" stroke-width="3" stroke-linecap="round"/>`;
+    s += `<circle cx="${X(c)}" cy="${Y(acc)}" r="${5 + 11 * Math.sqrt(b.length / most)}" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>`;
+    s += `<circle cx="${X(c)}" cy="${Y(acc)}" r="20" fill="transparent" data-tip="${esc(tip)}"/>`;
+  });
+  s += `<text class="title" x="${L + w / 2}" y="${H - 6}" text-anchor="middle">how sure it said it was</text>`;
+  s += `<text class="title" transform="rotate(-90)" x="${-(T + h / 2)}" y="14" text-anchor="middle">how often it was right</text></svg>`;
+  $("#calib").innerHTML = D.rows.some(r => sure(r) != null) ? s : '<div class="empty">No confidences yet.</div>';
+}
+
+function levels() {
+  const by = {};
+  D.rows.forEach(r => (by[r.difficulty] ??= []).push(r));
+  const keys = Object.keys(by).map(Number).sort((a, b) => a - b);
+  if (!keys.length) { $("#levels").innerHTML = '<div class="empty">Nothing yet.</div>'; return; }
+  const W = 400, H = 190, L = 40, R = 8, T = 10, B = 34, w = W - L - R, h = H - T - B, slot = w / keys.length;
+  const bw = Math.min(40, slot * 0.6);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Share right by level">`;
+  for (const v of [0, 0.5, 1])
+    s += `<line x1="${L}" x2="${W - R}" y1="${T + (1 - v) * h}" y2="${T + (1 - v) * h}" stroke="var(--grid)"/><text x="${L - 6}" y="${T + (1 - v) * h + 4}" text-anchor="end">${v * 100}%</text>`;
+  keys.forEach((k, j) => {
+    const rows = by[k], acc = rows.filter(r => first(r).correct).length / rows.length;
+    const x = L + slot * j + (slot - bw) / 2, bh = Math.max(acc * h, 4), y = T + h - bh;
+    s += `<path d="M${x},${T + h} V${y + 4} q0,-4 4,-4 h${bw - 8} q4,0 4,4 V${T + h} Z" fill="var(--accent)"/>`;
+    s += `<rect x="${L + slot * j}" y="${T}" width="${slot}" height="${h}" fill="transparent" data-tip="${esc(`${levelName(k)}: ${pct(acc)} right (${rows.length} questions)`)}"/>`;
+    s += `<text x="${x + bw / 2}" y="${T + h + 15}" text-anchor="middle">${k === 0 ? "real" : "L" + k}</text>`;
+    s += `<text x="${x + bw / 2}" y="${T + h + 28}" text-anchor="middle">n=${rows.length}</text>`;
+  });
+  $("#levels").innerHTML = s + "</svg>";
+}
+
+function header() {
+  $("#title").textContent = `calibrated4b · ${D.name}`;
+  $("#model").textContent = `${D.model} · ${D.seeds.length} seed(s) · ${D.k} think-again tries per question`;
+  $("#status").textContent = D.running ? "LIVE" : "FINISHED";
+  $("#status").className = "badge" + (D.running ? " live" : "");
+  $("#bar").style.width = pct(D.total ? D.rows.length / D.total : 0);
+  $("#eta").textContent = `${D.rows.length}/${D.total} answered`;
+}
+
+function options() {
+  for (const [sel, key, label] of [["#kind", "kind", v => v], ["#level", "difficulty", levelName]]) {
+    const el = $(sel), have = new Set([...el.options].map(o => o.value));
+    [...new Set(D.rows.map(r => String(r[key])))].sort().forEach(v => {
+      if (!have.has(v)) el.insertAdjacentHTML("beforeend", `<option value="${esc(v)}">${esc(label(v))}</option>`);
+    });
+  }
+}
+
+async function openDetail(i) {
+  selected = i; drawWall(true);
+  const r = D.rows[i];
+  let samples = r.samples;
+  try { samples = await (await fetch(`reply.json?i=${i}`, { cache: "no-store" })).json(); } catch (e) {}
+  const mark = ok => `<span class="mark ${ok ? "ok" : "no"}">${ok ? "✓ right" : "✗ wrong"}</span>`;
+  $("#d-body").innerHTML = `
+    <h3 id="d-title">Question ${i + 1} · ${esc(r.kind)} · ${levelName(r.difficulty)} · seed ${r.seed}</h3>
+    <div class="sub">expected answer: <b>${esc(r.gold)}</b></div>
+    <div class="q">${esc(r.question)}</div>
+    ${samples.map((s, j) => `
+      <div class="answer"><div class="head"><b>${j === 0 ? "First answer" : "Think-again try " + j}</b>
+        ${mark(s.correct)} <span>said <b>${esc(s.answer)}</b></span>
+        <span class="sub">${s.confidence == null ? "no confidence given" : pct(s.confidence) + " sure"} · ${s.tokens} tokens</span></div>
+        ${s.response ? `<details ${j === 0 ? "open" : ""}><summary>full reply</summary><pre>${esc(s.response)}</pre></details>` : ""}
+      </div>`).join("")}
+    ${D.k ? `<div class="answer"><div class="head"><b>Think-again vote</b> ${mark(r.vote.correct)}
+      <span>picked <b>${esc(r.vote.answer)}</b></span><span class="sub">${pct(r.vote.share)} of the confidence-weighted vote</span></div></div>` : ""}`;
+  $("#detail").classList.add("open");
+  $("#close").focus();
+}
+function closeDetail() { if (selected < 0) return; selected = -1; $("#detail").classList.remove("open"); drawWall(true); }
+
+async function poll() {
+  try {
+    const d = await (await fetch(`data.json?since=${D.rows.length}`, { cache: "no-store" })).json();
+    if (d.done < D.rows.length + d.rows.length) { D = { rows: [] }; shown = -1; return poll(); }  // a new run restarted the files
+    const firstLoad = D.total == null;
+    D = { ...d, rows: D.rows.concat(d.rows) };
+    header(); cards(); calib(); levels(); options();
+    drawWall(firstLoad || !plain() || !D.running);  // full redraw at the end: hidden tabs can freeze the pop-in
+  } catch (e) {
+    $("#status").textContent = "OFFLINE"; $("#status").className = "badge";
+    $("#eta").textContent = "dashboard server stopped: reopen with python dashboard.py <run folder>";
+    return;
+  }
+  if (D.running) setTimeout(poll, 1500);
+}
+
+document.addEventListener("click", e => {
+  const t = e.target.closest(".tile:not(.wait)");
+  if (t) return openDetail(Number(t.dataset.i));
+  const chip = e.target.closest(".chip[data-f]");
+  if (chip) {
+    filter = chip.dataset.f;
+    document.querySelectorAll(".chip[data-f]").forEach(c => c.setAttribute("aria-pressed", c === chip));
+    drawWall(true);
+  }
+});
+$("#close").addEventListener("click", closeDetail);
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDetail(); });
+for (const id of ["#kind", "#level", "#search"]) $(id).addEventListener("input", () => drawWall(true));
+
+const tip = $("#tip");
+document.addEventListener("mousemove", e => {
+  const t = e.target.closest("[data-tip], .tile:not(.wait)");
+  if (!t) { tip.style.display = "none"; return; }
+  let text = t.dataset.tip;
+  if (!text) {
+    const r = D.rows[Number(t.dataset.i)], s = first(r);
+    text = `Q${Number(t.dataset.i) + 1} · ${r.kind} · ${levelName(r.difficulty)}\nexpected: ${r.gold}\nsaid: ${s.answer}\n${s.confidence == null ? "no confidence" : pct(s.confidence) + " sure"} · ${s.correct ? "right" : "wrong"}`;
+  }
+  tip.textContent = text;
+  tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px";
+  tip.style.top = Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 8) + "px";
+});
+
+poll();
+</script>
+</body>
+</html>

@@ -116,4 +116,27 @@ assert is_correct("the late 1990s", "late 1990s | 1990s") and not is_correct("19
 (g,) = gsm8k_items([{"question": "Ana has 3 boxes of 400 pens. How many pens?", "answer": "3*400=1200\n#### 1,200"}])
 assert g["answer"] == "1200" and is_correct("1,200 pens", g["answer"])
 
+# Dashboard: a live run reads live.jsonl (skipping a half-written last line); an older run reads the responses files.
+import json, os, tempfile
+from dashboard import load
+with tempfile.TemporaryDirectory() as folder:
+    def put(name, text):
+        with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+            f.write(text)
+    put("items.jsonl", "".join(json.dumps(i) + "\n" for i in [{"id": "a", "kind": "arith", "difficulty": 1, "question": "q", "answer": "4"},
+                                                              {"id": "b", "kind": "arith", "difficulty": 2, "question": "q", "answer": "9"}]))
+    put("live_meta.json", json.dumps({"model": "m", "k": 1, "seeds": [0], "started": 0}))
+    put("live.jsonl", json.dumps({"seed": 0, "id": "a", "t": 3.0, "samples": [_sample("Answer: 4\nConfidence: 0.9"),
+                                                                              _sample("Answer: 5\nConfidence: 0.2")]}) + '\n{"seed": 0, "id": "b"')
+    meta, rows = load(folder)
+    assert meta["running"] and (meta["done"], meta["total"]) == (1, 2)
+    assert rows[0]["samples"][0]["correct"] and not rows[0]["samples"][1]["correct"] and rows[0]["vote"]["answer"] == "4"
+    put("report.json", json.dumps({"model": "m", "k": 1, "seeds": {"0": {}}}))
+    os.utime(os.path.join(folder, "report.json"), (2e9, 2e9))  # written after the meta: the run is over
+    assert not load(folder)[0]["running"]
+    os.remove(os.path.join(folder, "live_meta.json"))  # an older run: no live files
+    put("responses_seed0.jsonl", json.dumps({"id": "b", "samples": [_sample("Answer: 9\nConfidence: 0.6")]}) + "\n")
+    meta, rows = load(folder)
+    assert not meta["running"] and rows[0]["seed"] == 0 and rows[0]["samples"][0]["correct"] and meta["elapsed"] is None
+
 print("all checks passed")
