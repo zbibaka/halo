@@ -82,12 +82,14 @@ def _run(script, *args):
 
 
 @app.function(image=vllm_image, gpu=GPU, volumes={ROOT: volume}, timeout=4 * 3600)
-def run_eval(label: str = "base", adapter: str = "", n: int = 500, seeds: str = "0,1,2", k: int = 4):
-    """Score the base model, or the LoRA at `adapter`; the report lands in results/<label>."""
+def run_eval(label: str = "base", adapter: str = "", n: int = 500, seeds: str = "0,1,2", k: int = 4, items: str = ""):
+    """Score the base model, or the LoRA at `adapter`, on generated items or on `items` (a file on the Volume, e.g.
+    data/transfer_items.jsonl); the report lands in results/<label>."""
     _make_dirs()
+    source = ["--items", f"{ROOT}/{items}"] if items else ["--n", n, "--item_seed", 0]
     with _vllm(adapter or None):
-        _run("evaluate.py", "--model", "tuned" if adapter else "base", "--n", n, "--item_seed", 0,
-             "--seeds", seeds, "--k", k, "--out", f"{ROOT}/results/{label}")
+        _run("evaluate.py", "--model", "tuned" if adapter else "base", *source,
+             "--seeds", seeds, "--k", k, "--workers", 128, "--out", f"{ROOT}/results/{label}")
     volume.commit()
 
 
