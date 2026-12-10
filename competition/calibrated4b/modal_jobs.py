@@ -102,9 +102,10 @@ def make_sft_data(n: int = 4000, samples: int = 8, extra: str = "", out: str = "
     if not eval_items.exists():
         raise SystemExit("Run `run_eval --label base` first: its items.jsonl is the eval set the SFT data must avoid.")
     _make_dirs()
+    tests = [eval_items] + [p for p in (Path(ROOT, "data/transfer_items.jsonl"),) if p.exists()]
     with _vllm():
-        _run("make_sft_data.py", "--model", "base", "--n", n, "--samples", samples, "--exclude", eval_items,
-             *(["--extra_items", f"{ROOT}/{extra}"] if extra else []), "--out", f"{ROOT}/{out}")
+        _run("make_sft_data.py", "--model", "base", "--n", n, "--samples", samples, "--exclude", *tests,
+             *(["--extra_items", f"{ROOT}/{extra}"] if extra else []), "--workers", 128, "--out", f"{ROOT}/{out}")
     volume.commit()
 
 

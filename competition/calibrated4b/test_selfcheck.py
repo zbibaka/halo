@@ -140,6 +140,19 @@ with tempfile.TemporaryDirectory() as folder:
     meta, rows = load(folder)
     assert not meta["running"] and rows[0]["seed"] == 0 and rows[0]["samples"][0]["correct"] and meta["elapsed"] is None
 
+# Stress variants: paraphrase keeps the answer but none of the plain fact wordings; conflict states a fact twice.
+from generator import FACTS
+paras = make_items(40, 7, kinds=("passage",), stress="paraphrase")
+assert paras[0]["answer"] == make_items(1, 7, kinds=("passage",))[0]["answer"]  # later items differ: rewording draws more
+for para in paras:
+    passage = para["question"].split("\n\nQuestion:")[0]
+    assert not any(t.split("{v}")[0][4:] in passage for t in FACTS.values())
+for item in make_items(40, 8, kinds=("passage",), stress="conflict"):
+    sentences = item["question"].split("\n\nQuestion:")[0][len("Passage:\n"):].split(". ")
+    verbs = [t.split("{v}")[0][4:] for t in FACTS.values()]  # "is based in ", "has ", ...
+    keys = [s.split(v)[0] + v for s in sentences for v in verbs if v in s]  # group + fact: equal keys = said twice
+    assert item["answer"] == "unknown" and not item["answerable"] and len(keys) == len(set(keys)) + 1
+
 # Analysis: item a is wrong at 0.9 then fixed by the vote; item b is right at 0.2. Threshold 0.5 re-asks only b.
 from analyze import analyze
 with tempfile.TemporaryDirectory() as folder:

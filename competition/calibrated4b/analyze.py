@@ -36,6 +36,8 @@ def _slices(item):
         yield f"level={item['difficulty']}"
     if "shape" in item:
         yield f"shape={item['shape']}"
+    if "stress" in item:
+        yield f"stress={item['stress']}"
     yield "unanswerable" if item["answer"] == "unknown" else "answerable"
 
 

@@ -33,6 +33,14 @@ STEP_PHRASES = {
 }
 QUESTION_PHRASES = ("How many {unit} does {p} have now?", "How many {unit} does {p} end up with?",
                     "What is {p}'s final number of {unit}?")
+FACTS = {"city": "{T} is based in {v}.", "year": "{T} was founded in {v}.",
+         "members": "{T} has {v} members.", "leader": "{T} is led by {v}."}
+# Stress variants, for a separate eval set and never trained on: "paraphrase" rewords every fact away from the
+# question's words; "conflict" states one needed fact twice with different values, so the answer is "unknown".
+PARAPHRASES = {"city": ("{T} makes its home in {v}.", "The headquarters of {g} are in {v}."),
+               "year": ("{T} came into being in {v}.", "{T} was set up in {v}."),
+               "members": ("{v} people belong to {g}.", "{T} counts {v} people on its roll."),
+               "leader": ("{T} is headed by {v}.", "The person in charge of {g} is {v}.")}
 
 
 def _name(rng, syllables):
@@ -87,7 +95,7 @@ def arith_item(rng, difficulty):
             "shape": "steps+decoys" if difficulty >= 6 else "steps"}
 
 
-def passage_item(rng, difficulty, unanswerable):
+def passage_item(rng, difficulty, unanswerable, stress=None):
     n_groups = 2 + difficulty
     groups = _unique(lambda: f"the {_name(rng, 2)} {rng.choice(GROUP_KINDS)}", n_groups)
     leaders = _unique(lambda: f"{_name(rng, 2)} {_name(rng, 3)}", n_groups)
@@ -96,11 +104,8 @@ def passage_item(rng, difficulty, unanswerable):
     for group, leader, city in zip(groups, leaders, cities):
         data[group] = {"city": city, "year": rng.randint(1700, 2020),
                        "members": rng.randint(10, 5000), "leader": leader}
-        title = group[0].upper() + group[1:]
-        facts[(group, "city")] = f"{title} is based in {city}."
-        facts[(group, "year")] = f"{title} was founded in {data[group]['year']}."
-        facts[(group, "members")] = f"{title} has {data[group]['members']} members."
-        facts[(group, "leader")] = f"{title} is led by {leader}."
+        for attr, template in FACTS.items():
+            facts[(group, attr)] = template.format(T=group[0].upper() + group[1:], v=data[group][attr])
 
     shapes = (["direct"] if difficulty <= 2 else ["direct", "hop"] if difficulty == 3
               else ["hop", "compare"] if difficulty <= 5 else ["hop_compare"])
@@ -135,13 +140,27 @@ def passage_item(rng, difficulty, unanswerable):
     if unanswerable:
         del facts[rng.choice(needed)]
         answer = "unknown"
+    if stress == "paraphrase":
+        for g, attr in facts:
+            facts[(g, attr)] = rng.choice(PARAPHRASES[attr]).format(T=g[0].upper() + g[1:], g=g, v=data[g][attr])
+    elif stress == "conflict":
+        g, attr = rng.choice(needed)
+        draw = {"year": lambda: rng.randint(1700, 2020), "members": lambda: rng.randint(10, 5000),
+                "city": lambda: _name(rng, 3), "leader": lambda: f"{_name(rng, 2)} {_name(rng, 3)}"}[attr]
+        other = draw()
+        while other == data[g][attr]:
+            other = draw()
+        facts[(g, attr, "conflict")] = FACTS[attr].format(T=g[0].upper() + g[1:], v=other)
+        answer = "unknown"
     sentences = list(facts.values())
     rng.shuffle(sentences)
     text = "Passage:\n" + " ".join(sentences) + f"\n\nQuestion: {question}"
-    return {"question": text, "answer": str(answer), "answerable": not unanswerable, "shape": shape}
+    return {"question": text, "answer": str(answer), "answerable": answer != "unknown", "shape": shape}
 
 
-def make_items(n, seed, difficulties=(1, 2, 3, 4, 5, 6, 7, 8), kinds=("arith", "passage"), unanswerable_rate=0.25):
+def make_items(n, seed, difficulties=(1, 2, 3, 4, 5, 6, 7, 8), kinds=("arith", "passage"), unanswerable_rate=0.25,
+               stress=None):
+    """stress: None, "paraphrase" or "conflict" (applies to passage items; see PARAPHRASES)."""
     rng = random.Random(seed)
     items = []
     for i in range(n):
@@ -150,8 +169,11 @@ def make_items(n, seed, difficulties=(1, 2, 3, 4, 5, 6, 7, 8), kinds=("arith", "
         if kind == "arith":
             item = arith_item(rng, difficulty)
         else:
-            item = passage_item(rng, difficulty, rng.random() < unanswerable_rate)
-        items.append({"id": f"s{seed}-{i:05d}", "kind": kind, "difficulty": difficulty, **item})
+            unanswerable = rng.random() < unanswerable_rate
+            item = passage_item(rng, difficulty, unanswerable and stress != "conflict", stress)
+        tag = f"{stress}-" if stress else ""
+        items.append({"id": f"s{seed}-{tag}{i:05d}", "kind": kind, "difficulty": difficulty, **item,
+                      **({"stress": stress} if stress else {})})
     return items
 
 
@@ -162,10 +184,11 @@ def main():
     p.add_argument("--difficulties", default="1,2,3,4,5,6,7,8")
     p.add_argument("--kinds", default="arith,passage")
     p.add_argument("--unanswerable-rate", type=float, default=0.25)
+    p.add_argument("--stress", choices=("paraphrase", "conflict"), help="passage stress variant (eval only)")
     p.add_argument("--out", required=True)
     a = p.parse_args()
     items = make_items(a.n, a.seed, tuple(int(d) for d in a.difficulties.split(",")),
-                       tuple(a.kinds.split(",")), a.unanswerable_rate)
+                       tuple(a.kinds.split(",")), a.unanswerable_rate, a.stress)
     with open(a.out, "w", encoding="utf-8") as f:
         for item in items:
             f.write(json.dumps(item) + "\n")
