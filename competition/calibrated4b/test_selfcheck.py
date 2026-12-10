@@ -140,4 +140,20 @@ with tempfile.TemporaryDirectory() as folder:
     meta, rows = load(folder)
     assert not meta["running"] and rows[0]["seed"] == 0 and rows[0]["samples"][0]["correct"] and meta["elapsed"] is None
 
+# Analysis: item a is wrong at 0.9 then fixed by the vote; item b is right at 0.2. Threshold 0.5 re-asks only b.
+from analyze import analyze
+with tempfile.TemporaryDirectory() as folder:
+    with open(os.path.join(folder, "items.jsonl"), "w", encoding="utf-8") as f:
+        f.write(json.dumps({"id": "a", "kind": "arith", "difficulty": 6, "shape": "steps+decoys", "question": "q", "answer": "4"}) + "\n"
+                + json.dumps({"id": "b", "kind": "passage", "difficulty": 1, "shape": "direct", "question": "q", "answer": "unknown"}) + "\n")
+    with open(os.path.join(folder, "responses_seed0.jsonl"), "w", encoding="utf-8") as f:
+        f.write(json.dumps({"id": "a", "samples": [_sample("Answer: 5\nConfidence: 0.9"), _sample("Answer: 4\nConfidence: 1.0"),
+                                                   _sample("Answer: 4\nConfidence: 1.0")]}) + "\n"
+                + json.dumps({"id": "b", "samples": [_sample("Answer: unknown\nConfidence: 0.2")] * 3}) + "\n")
+    r = analyze(folder)
+    assert r["histogram"]["0.9-1.0"] == 1 and r["histogram"]["0.2-0.3"] == 1
+    assert r["slices"]["shape=steps+decoys"]["wrong_but_90_sure"] == 1.0 and r["slices"]["unanswerable"]["accuracy"] == 1.0
+    p = r["policies"]
+    assert p["0.5"]["reasked"] == 0.5 and p["0.5"]["reasked_already_right"] == 1.0 and p["1.01"]["accuracy"] == 1.0
+
 print("all checks passed")

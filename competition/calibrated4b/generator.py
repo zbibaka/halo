@@ -83,7 +83,8 @@ def arith_item(rng, difficulty):
             k = rng.randint(2, 4) if op == "mul" else rng.randint(2, 10 * difficulty)
             sentences.insert(rng.randint(at + 1, len(sentences)), rng.choice(STEP_PHRASES[op]).format(p=other, k=k))
     question = " ".join(sentences) + " " + rng.choice(QUESTION_PHRASES).format(unit=unit, p=person)
-    return {"question": question, "answer": str(value), "answerable": True}
+    return {"question": question, "answer": str(value), "answerable": True,
+            "shape": "steps+decoys" if difficulty >= 6 else "steps"}
 
 
 def passage_item(rng, difficulty, unanswerable):
@@ -137,7 +138,7 @@ def passage_item(rng, difficulty, unanswerable):
     sentences = list(facts.values())
     rng.shuffle(sentences)
     text = "Passage:\n" + " ".join(sentences) + f"\n\nQuestion: {question}"
-    return {"question": text, "answer": str(answer), "answerable": not unanswerable}
+    return {"question": text, "answer": str(answer), "answerable": not unanswerable, "shape": shape}
 
 
 def make_items(n, seed, difficulties=(1, 2, 3, 4, 5, 6, 7, 8), kinds=("arith", "passage"), unanswerable_rate=0.25):
