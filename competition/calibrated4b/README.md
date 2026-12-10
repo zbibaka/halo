@@ -24,6 +24,15 @@ Dashboard: add `--dashboard` to a local `evaluate.py` run and the browser opens 
 as answers land, live counters, calibration chart; click a tile for the full replies). For any finished run, older
 ones too: `python dashboard.py results/base`. It serves on 127.0.0.1 only.
 
+Analysis, offline, for any finished run: `python analyze.py results/base` prints a first-pass confidence histogram,
+accuracy and calibration per kind, level, shape (`steps+decoys` = irrelevant numbers, `hop`/`compare`/`hop_compare` =
+combining facts, unanswerable = a needed fact removed), the best constant-confidence baseline, and per threshold how
+many items think again, how many of those were already right, and the same number re-asked at random (same cost).
+Base model, 500 items x 3 seeds: confidences are almost only 0, 0.95 or 1.0, so thresholds 0.3-0.9 pick the same
+items; Brier is worse than the constant baseline (0.152 vs 0.061 generated, 0.282 vs 0.162 SQuAD+GSM8K), mostly
+because right "unknown" answers get confidence ~0; and on SQuAD+GSM8K think-again loses accuracy, since the
+confidence-weighted vote drops those 0-confidence "unknown" answers (8 broken, 1 fixed).
+
 On Modal (one H100 per job; base eval, SFT data, SFT training with `sft_lora.yaml`, tuned eval) the four commands
 are at the top of `modal_jobs.py`. Needs `pip install modal` and `modal setup` on your machine first.
 
