@@ -33,10 +33,10 @@ def build_row(item, samples, rng, keep):
     if not usable:
         return None
     reply = with_confidence(rng.choice(usable)["response"], target)
-    return {
-        "messages": [{"role": "system", "content": SYSTEM_PROMPT},
-                     {"role": "user", "content": item["question"]},
-                     {"role": "assistant", "content": reply}],
+    return {  # content before role, as in ultrachat: Halo refuses to mix the two key orders in one run
+        "messages": [{"content": SYSTEM_PROMPT, "role": "system"},
+                     {"content": item["question"], "role": "user"},
+                     {"content": reply, "role": "assistant"}],
         "id": item["id"], "kind": item["kind"], "difficulty": item["difficulty"], "confidence_target": target,
     }
 
