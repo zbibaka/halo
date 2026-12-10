@@ -22,7 +22,8 @@ on one page: `python report_html.py results/base results/sft --out compare.html`
 
 Dashboard: add `--dashboard` to a local `evaluate.py` run and the browser opens a live page (tiles turn green or red
 as answers land, live counters, calibration chart; click a tile for the full replies). For any finished run, older
-ones too: `python dashboard.py results/base`. It serves on 127.0.0.1 only.
+ones too: `python dashboard.py results` serves every run under `results/` on one port (8800) with a run picker,
+and adds the analyze.py tables (per question type, confidence histogram, think-again vs random). 127.0.0.1 only.
 
 Analysis, offline, for any finished run: `python analyze.py results/base` prints a first-pass confidence histogram,
 accuracy and calibration per kind, level, shape (`steps+decoys` = irrelevant numbers, `hop`/`compare`/`hop_compare` =

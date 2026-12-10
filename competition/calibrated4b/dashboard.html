@@ -67,6 +67,18 @@ svg text.title { font-size:12px; }
 .mark { font-weight:700; padding:1px 8px; border-radius:99px; color:#fff; font-size:12px; }
 .mark.ok { background:var(--good); } .mark.no { background:var(--bad); }
 pre { white-space:pre-wrap; font:12px/1.5 ui-monospace, Consolas, monospace; margin:8px 0 0; max-height:340px; overflow:auto; }
+#run { font-size:14px; font-weight:600; padding:5px 10px; }
+.tbl { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+.tbl th { text-align:right; color:var(--ink2); font-weight:500; font-size:12px; padding:4px 6px; border-bottom:1px solid var(--axis); }
+.tbl td { text-align:right; padding:5px 6px; border-bottom:1px solid var(--grid); }
+.tbl td:first-child, .tbl th:first-child { text-align:left; }
+.tbl tr.sec td { text-align:left; color:var(--ink2); font-size:11px; text-transform:uppercase; letter-spacing:.05em; padding-top:14px; border-bottom:0; }
+.tbl tr[data-tip]:hover td { background:var(--page); }
+.over-t { color:var(--bad); font-weight:600; } .under-t { color:var(--accent); font-weight:600; } .ok-t { color:var(--ink2); }
+.m { position:relative; display:inline-block; width:96px; height:8px; background:var(--grid); border-radius:99px; vertical-align:middle; }
+.m i { position:absolute; left:0; top:0; bottom:0; background:var(--good); border-radius:99px; }
+.m b { position:absolute; top:-3px; width:3px; height:14px; margin-left:-1px; background:var(--ink); border-radius:2px; }
+.verdict { margin:10px 0 0; padding:8px 10px; border-radius:8px; background:var(--page); font-size:13px; }
 </style>
 </head>
 <body>
@@ -75,6 +87,7 @@ pre { white-space:pre-wrap; font:12px/1.5 ui-monospace, Consolas, monospace; mar
     <h1 id="title">calibrated4b</h1>
     <div class="sub" id="model">loading…</div>
   </div>
+  <select id="run" aria-label="Which run to show"></select>
   <span class="badge" id="status">…</span>
   <div class="progress"><div class="bar"><i id="bar"></i></div><span id="eta"></span></div>
 </header>
@@ -83,6 +96,11 @@ pre { white-space:pre-wrap; font:12px/1.5 ui-monospace, Consolas, monospace; mar
 
 <main>
   <div>
+    <div class="panel">
+      <h2>Where is it over- or under-confident?</h2>
+      <p class="hint">First answers, all seeds. Green bar = how often it was right, black tick = how sure it said it was. Tick right of the bar end = overconfident. Hover a row for ECE and AUROC.</p>
+      <div id="types"><div class="empty">Loading…</div></div>
+    </div>
     <div class="panel">
       <h2>Every question</h2>
       <p class="hint">One tile per question (first answer). Click a tile to read the question, the model's replies and its think-again tries.</p>
@@ -113,9 +131,14 @@ pre { white-space:pre-wrap; font:12px/1.5 ui-monospace, Consolas, monospace; mar
       <div id="calib"></div>
     </div>
     <div class="panel">
-      <h2>Right by level</h2>
-      <p class="hint">Share of first answers right, per difficulty level ("real" = SQuAD / GSM8K questions).</p>
-      <div id="levels"></div>
+      <h2>What confidence does it give?</h2>
+      <p class="hint">First answers per confidence band. If nearly all sit at the far right, think-again thresholds have nothing to choose between.</p>
+      <div id="hist"><div class="empty">Loading…</div></div>
+    </div>
+    <div class="panel">
+      <h2>Is thinking again worth it?</h2>
+      <p class="hint">Re-ask when the first answer's confidence is below the threshold, against re-asking the same number of questions at random (same cost).</p>
+      <div id="again"><div class="empty">Loading…</div></div>
     </div>
   </div>
 </main>
@@ -136,7 +159,9 @@ const sure = r => first(r).confidence;
 const over = r => !first(r).correct && (sure(r) ?? 0) >= 0.9;
 const levelName = d => Number(d) === 0 ? "real" : "level " + d;
 
-let D = { rows: [] }, filter = "all", selected = -1, shown = -1;
+let D = { rows: [] }, filter = "all", selected = -1, shown = -1, analysed = false;
+const RUN = new URLSearchParams(location.search).get("run") || "";
+const q = s => RUN ? `${s}${s.includes("?") ? "&" : "?"}run=${encodeURIComponent(RUN)}` : s;  // no run = newest
 
 function visible(r) {
   const kind = $("#kind").value, level = $("#level").value, text = $("#search").value.trim().toLowerCase();
@@ -220,26 +245,94 @@ function calib() {
   $("#calib").innerHTML = D.rows.some(r => sure(r) != null) ? s : '<div class="empty">No confidences yet.</div>';
 }
 
-function levels() {
-  const by = {};
-  D.rows.forEach(r => (by[r.difficulty] ??= []).push(r));
-  const keys = Object.keys(by).map(Number).sort((a, b) => a - b);
-  if (!keys.length) { $("#levels").innerHTML = '<div class="empty">Nothing yet.</div>'; return; }
-  const W = 400, H = 190, L = 40, R = 8, T = 10, B = 34, w = W - L - R, h = H - T - B, slot = w / keys.length;
-  const bw = Math.min(40, slot * 0.6);
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Share right by level">`;
-  for (const v of [0, 0.5, 1])
-    s += `<line x1="${L}" x2="${W - R}" y1="${T + (1 - v) * h}" y2="${T + (1 - v) * h}" stroke="var(--grid)"/><text x="${L - 6}" y="${T + (1 - v) * h + 4}" text-anchor="end">${v * 100}%</text>`;
-  keys.forEach((k, j) => {
-    const rows = by[k], acc = rows.filter(r => first(r).correct).length / rows.length;
-    const x = L + slot * j + (slot - bw) / 2, bh = Math.max(acc * h, 4), y = T + h - bh;
-    s += `<path d="M${x},${T + h} V${y + 4} q0,-4 4,-4 h${bw - 8} q4,0 4,4 V${T + h} Z" fill="var(--accent)"/>`;
-    s += `<rect x="${L + slot * j}" y="${T}" width="${slot}" height="${h}" fill="transparent" data-tip="${esc(`${levelName(k)}: ${pct(acc)} right (${rows.length} questions)`)}"/>`;
-    s += `<text x="${x + bw / 2}" y="${T + h + 15}" text-anchor="middle">${k === 0 ? "real" : "L" + k}</text>`;
-    s += `<text x="${x + bw / 2}" y="${T + h + 28}" text-anchor="middle">n=${rows.length}</text>`;
-  });
-  $("#levels").innerHTML = s + "</svg>";
+// analyze.py slice names -> [section, plain words]
+const SECTIONS = ["Overall", "Source", "Answer in the text?", "Question type", "Stress test", "Level"];
+const NAMES = { arith: "math (generated)", passage: "passages (generated)", squad2: "SQuAD (real reading)",
+  gsm8k: "GSM8K (real math)", steps: "math, plain steps", "steps+decoys": "math + irrelevant numbers",
+  direct: "look up 1 fact", hop: "chain 2 facts", compare: "compare 2 facts", hop_compare: "compare, 4 facts",
+  paraphrase: "facts reworded", conflict: "facts contradict each other" };
+function sliceLabel(name) {
+  if (name === "all") return ["Overall", "everything"];
+  if (name === "answerable") return ["Answer in the text?", "yes"];
+  if (name === "unanswerable") return ["Answer in the text?", "no (right answer: unknown)"];
+  const [key, v] = name.split("=");
+  if (key === "level") return ["Level", "level " + v];
+  return [{ kind: "Source", shape: "Question type", stress: "Stress test" }[key], NAMES[v] || v];
 }
+const gapText = (sure, right) => {
+  const g = Math.round((sure - right) * 100);
+  return g > 3 ? `<span class="over-t">+${g} over</span>` : g < -3 ? `<span class="under-t">${g} under</span>` : `<span class="ok-t">honest</span>`;
+};
+
+function types(A) {
+  const rows = Object.entries(A.slices).map(([name, m]) => [...sliceLabel(name), m])
+    .sort((a, b) => SECTIONS.indexOf(a[0]) - SECTIONS.indexOf(b[0]) || (a[0] === "Level" ? parseInt(a[1].slice(6)) - parseInt(b[1].slice(6)) : 0));
+  let s = `<table class="tbl"><thead><tr><th>Group</th><th>Answers</th><th>right · sure</th><th>Right</th><th>Says sure</th><th>Gap</th><th>Wrong but ≥ 90% sure</th><th>Brier</th></tr></thead><tbody>`;
+  let section = "";
+  for (const [sec, label, m] of rows) {
+    if (sec !== section) { section = sec; if (sec !== "Overall") s += `<tr class="sec"><td colspan="8">${esc(sec)}</td></tr>`; }
+    const tip = `${label}: ${m.n} answers\nright ${pct(m.accuracy)}, says ${pct(m.mean_confidence)} sure\nECE ${m.ece.toFixed(3)} · AUROC ${m.auroc == null ? "–" : m.auroc.toFixed(2)} (0.5 = confidence tells nothing)`;
+    s += `<tr data-tip="${esc(tip)}"><td>${sec === "Overall" ? "<b>Everything</b>" : esc(label)}</td><td>${m.n}</td>
+      <td><span class="m" aria-hidden="true"><i style="width:${m.accuracy * 100}%"></i><b style="left:${m.mean_confidence * 100}%"></b></span></td>
+      <td>${pct(m.accuracy)}</td><td>${pct(m.mean_confidence)}</td><td>${gapText(m.mean_confidence, m.accuracy)}</td>
+      <td class="${m.wrong_but_90_sure >= 0.1 ? "over-t" : ""}">${pct(m.wrong_but_90_sure)}</td><td>${m.brier.toFixed(3)}</td></tr>`;
+  }
+  s += "</tbody></table>";
+  const [cname, c] = Object.entries(A.constants)[0], model = A.slices.all.brier;
+  s += `<p class="verdict">Baseline: giving every answer the same ${pct(c.accuracy)} confidence scores Brier <b>${c.brier.toFixed(3)}</b>.
+    This model: <b>${model.toFixed(3)}</b> → ${model <= c.brier ? '<span class="ok-t">✓ better than the baseline</span>' : '<span class="over-t">✗ worse than the baseline</span>'} (lower is better).</p>`;
+  $("#types").innerHTML = s;
+}
+
+function hist(A) {
+  const entries = Object.entries(A.histogram), most = Math.max(1, ...entries.map(e => e[1]));
+  const W = 400, H = 170, L = 8, R = 8, T = 18, B = 30, w = W - L - R, h = H - T - B, slot = w / entries.length, bw = slot * 0.7;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="How many first answers gave each confidence">`;
+  s += `<line x1="${L}" x2="${W - R}" y1="${T + h}" y2="${T + h}" stroke="var(--axis)"/>`;
+  entries.forEach(([band, n], j) => {
+    const x = L + slot * j + (slot - bw) / 2, bh = n ? Math.max(n / most * h, 4) : 0, y = T + h - bh;
+    const label = band === "missing" ? "none" : Math.round(parseFloat(band) * 100);
+    if (n) s += `<path d="M${x},${T + h} V${y + 4} q0,-4 4,-4 h${bw - 8} q4,0 4,4 V${T + h} Z" fill="${band === "missing" ? "var(--axis)" : "var(--accent)"}"/>
+      <text x="${x + bw / 2}" y="${y - 4}" text-anchor="middle">${n}</text>`;
+    s += `<rect x="${L + slot * j}" y="${T}" width="${slot}" height="${h}" fill="transparent" data-tip="${esc(band === "missing" ? `no confidence given: ${n}` : `said ${band.replace("-", "–")} sure: ${n} answers`)}"/>`;
+    s += `<text x="${x + bw / 2}" y="${T + h + 14}" text-anchor="middle">${label}</text>`;
+  });
+  s += `<text class="title" x="${L + w / 2}" y="${H - 2}" text-anchor="middle">confidence band (%, start of band)</text></svg>`;
+  $("#hist").innerHTML = s;
+}
+
+function again(A) {
+  if (!A.policies) { $("#again").innerHTML = '<div class="empty">This run has no think-again tries.</div>'; return; }
+  const P = A.policies, base = P["0.0"];
+  let s = `<p class="sub">One answer only: ${pct(base.accuracy)} right, ${Math.round(base.tokens)} tokens per question.</p>
+    <table class="tbl"><thead><tr><th>Re-ask below</th><th>Re-asked</th><th>…already right</th><th>Right after</th><th>Tokens</th><th>Random, same count</th></tr></thead><tbody>`;
+  for (const [t, m] of Object.entries(P)) {
+    if (t === "0.0") continue;
+    const d = Math.round((m.accuracy - m.random_same_count_accuracy) * 1000) / 10;
+    const vs = d > 0.2 ? `<span class="ok-t">✓ +${d}</span>` : d < -0.2 ? `<span class="over-t">✗ ${d}</span>` : `<span class="ok-t">= </span>`;
+    s += `<tr data-tip="${esc(`threshold ${t}: re-asks ${pct(m.reasked)} of questions; ${m.reasked_already_right == null ? "" : pct(m.reasked_already_right) + " of those were already right"}\nrandom re-ask of the same number: ${pct(m.random_same_count_accuracy)} right, ${Math.round(m.random_same_count_tokens)} tokens`)}">
+      <td>${t === "1.01" ? "always" : pct(Number(t))}</td><td>${pct(m.reasked)}</td><td>${pct(m.reasked_already_right)}</td>
+      <td>${(m.accuracy * 100).toFixed(1)}%</td><td>${Math.round(m.tokens)}</td><td>${(m.random_same_count_accuracy * 100).toFixed(1)}% ${vs}</td></tr>`;
+  }
+  $("#again").innerHTML = s + `</tbody></table><p class="hint" style="margin-top:8px">✓ / ✗ = points better / worse than re-asking at random. "…already right" = wasted re-asks.</p>`;
+}
+
+async function analysisPanels() {
+  if (analysed || D.running) return;
+  analysed = true;
+  let A = null;
+  try { A = await (await fetch(q("analysis.json"), { cache: "no-store" })).json(); } catch (e) {}
+  if (!A) { for (const id of ["#types", "#hist", "#again"]) $(id).innerHTML = '<div class="empty">Appears when the run finishes.</div>'; return; }
+  types(A); hist(A); again(A);
+}
+
+async function runPicker() {
+  let names = [];
+  try { names = await (await fetch("runs.json", { cache: "no-store" })).json(); } catch (e) {}
+  $("#run").innerHTML = names.map(n => `<option value="${esc(n)}" ${n === (RUN || names[0]) ? "selected" : ""}>${esc(n)}</option>`).join("");
+  $("#run").hidden = names.length < 2;
+}
+$("#run").addEventListener("change", e => { location.search = "?run=" + encodeURIComponent(e.target.value); });
 
 function header() {
   $("#title").textContent = `calibrated4b · ${D.name}`;
@@ -263,7 +356,7 @@ async function openDetail(i) {
   selected = i; drawWall(true);
   const r = D.rows[i];
   let samples = r.samples;
-  try { samples = await (await fetch(`reply.json?i=${i}`, { cache: "no-store" })).json(); } catch (e) {}
+  try { samples = await (await fetch(q(`reply.json?i=${i}`), { cache: "no-store" })).json(); } catch (e) {}
   const mark = ok => `<span class="mark ${ok ? "ok" : "no"}">${ok ? "✓ right" : "✗ wrong"}</span>`;
   $("#d-body").innerHTML = `
     <h3 id="d-title">Question ${i + 1} · ${esc(r.kind)} · ${levelName(r.difficulty)} · seed ${r.seed}</h3>
@@ -284,15 +377,16 @@ function closeDetail() { if (selected < 0) return; selected = -1; $("#detail").c
 
 async function poll() {
   try {
-    const d = await (await fetch(`data.json?since=${D.rows.length}`, { cache: "no-store" })).json();
+    const d = await (await fetch(q(`data.json?since=${D.rows.length}`), { cache: "no-store" })).json();
     if (d.done < D.rows.length + d.rows.length) { D = { rows: [] }; shown = -1; return poll(); }  // a new run restarted the files
     const firstLoad = D.total == null;
     D = { ...d, rows: D.rows.concat(d.rows) };
-    header(); cards(); calib(); levels(); options();
+    header(); cards(); calib(); options();
     drawWall(firstLoad || !plain() || !D.running);  // full redraw at the end: hidden tabs can freeze the pop-in
+    analysisPanels();
   } catch (e) {
     $("#status").textContent = "OFFLINE"; $("#status").className = "badge";
-    $("#eta").textContent = "dashboard server stopped: reopen with python dashboard.py <run folder>";
+    $("#eta").textContent = "dashboard server stopped: reopen with python dashboard.py runs";
     return;
   }
   if (D.running) setTimeout(poll, 1500);
@@ -327,6 +421,7 @@ document.addEventListener("mousemove", e => {
   tip.style.top = Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 8) + "px";
 });
 
+runPicker();
 poll();
 </script>
 </body>

@@ -169,4 +169,23 @@ with tempfile.TemporaryDirectory() as folder:
     p = r["policies"]
     assert p["0.5"]["reasked"] == 0.5 and p["0.5"]["reasked_already_right"] == 1.0 and p["1.01"]["accuracy"] == 1.0
 
+    # Dashboard on a folder of runs: one port lists every run and serves each one's rows and analysis.
+    import shutil, threading, urllib.request, urllib.error
+    from dashboard import serve
+    with open(os.path.join(folder, "report.json"), "w", encoding="utf-8") as f:
+        json.dump({"model": "m", "k": 2, "seeds": {"0": {}}}, f)
+    with tempfile.TemporaryDirectory() as root:
+        shutil.copytree(folder, os.path.join(root, "group", "run1"))
+        server, url = serve(root, port=0, open_browser=False)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        get = lambda path: json.loads(urllib.request.urlopen(url + path).read())
+        assert get("runs.json") == ["group/run1"] and len(get("data.json?run=group/run1")["rows"]) == 2
+        assert get("analysis.json?run=group/run1")["slices"]["all"]["n"] == 2 and len(get("data.json")["rows"]) == 2
+        try:
+            urllib.request.urlopen(url + "data.json?run=../secret")
+            assert False, "an unknown run name must be refused"
+        except urllib.error.HTTPError as e:
+            assert e.code == 404
+        server.shutdown()
+
 print("all checks passed")
