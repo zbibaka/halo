@@ -6,6 +6,8 @@ replaced by that target:
   --keep correct  (default) rejection sampling: a correct reply, so SFT raises accuracy too; items the model
                   never got right are dropped, so no wrong answer is trained on
   --keep any      a reply drawn right or wrong, so SFT teaches calibration only (the ablation)
+  --keep calibrate  a correct reply when any sample was right, else a wrong one (round 2: keeps the low targets);
+                  with --max_full_share, rows with target 1.0 are cut down to that share of the output
 The raw samples are saved beside the output (<out>.samples.jsonl); --from_samples rebuilds rows from them without a
 server, so both variants come from one sampling run. Training items use seeds 1000+; questions in an --exclude file
 (the eval) are dropped. Output rows are Halo SFT rows: {"messages": [system, user, assistant], ...}.
@@ -29,7 +31,10 @@ def build_row(item, samples, rng, keep):
     being right on this question, a calibrated target; GRPO's Brier reward then scores each reply's own correctness."""
     correct = [is_correct(s["answer"], item["answer"]) for s in samples]
     target = sum(correct) / len(samples)
-    usable = [s for s, ok in zip(samples, correct) if is_well_formed(s["response"]) and (ok or keep == "any")]
+    formed = [(s, ok) for s, ok in zip(samples, correct) if is_well_formed(s["response"])]
+    usable = [s for s, ok in formed if ok or keep == "any"]
+    if keep == "calibrate":  # a right reply when there is one, else a wrong one: never-right items teach a low target
+        usable = [s for s, ok in formed if ok] or [s for s, _ in formed]
     if not usable:
         return None
     reply = with_confidence(rng.choice(usable)["response"], target)
@@ -66,8 +71,10 @@ def main():
     p = argparse.ArgumentParser(description="Sample the base model and write calibrated SFT rows.")
     p.add_argument("--model", help="served base model name (not needed with --from_samples)")
     p.add_argument("--base_url", default="http://localhost:8000/v1")
-    p.add_argument("--keep", choices=("correct", "any"), default="correct",
+    p.add_argument("--keep", choices=("correct", "any", "calibrate"), default="correct",
                    help="correct: rejection sampling (default); any: calibration-only ablation")
+    p.add_argument("--max_full_share", type=float, default=1.0,
+                   help="cap the share of target-1.0 rows (0.4 = at most 40%%), dropping random ones")
     p.add_argument("--from_samples", help="a saved .samples.jsonl to rebuild rows from, instead of sampling")
     p.add_argument("--n", type=int, default=4000)
     p.add_argument("--item_seed", type=int, default=1000, help="training seeds are 1000+, eval seeds 0-99")
@@ -93,6 +100,12 @@ def main():
     rng = random.Random(a.item_seed)
     rows = [build_row(item, samples, rng, a.keep) for item, samples in pairs]
     kept = [row for row in rows if row is not None]
+    full = [row for row in kept if row["confidence_target"] == 1.0]
+    rest = [row for row in kept if row["confidence_target"] < 1.0]
+    cap = int(a.max_full_share / (1 - a.max_full_share) * len(rest)) if a.max_full_share < 1 else len(full)
+    if len(full) > cap:
+        kept = rest + rng.sample(full, cap)
+        rng.shuffle(kept)
     with open(a.out, "w", encoding="utf-8") as f:
         f.writelines(json.dumps(row) + "\n" for row in kept)
     targets = [row["confidence_target"] for row in kept]

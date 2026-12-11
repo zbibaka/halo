@@ -1,0 +1,54 @@
+# Round-2 calibration SFT: the GRPO model (merged) on its own replies, labelled with its 8-sample share right and
+# balanced so 1.0 is at most ~40% of rows (make_sft_data.py --keep calibrate --max_full_share 0.4). HF Jobs: hf_jobs.py sft
+# Launch (Halo image, one GPU, from /workspace): python scripts/training/sft.py /code/sft_cal.yaml
+
+# --- Model ---
+model_name_or_path: /outputs/grpo1-merged
+
+# --- Dataset ---
+dataset:
+- /code/data/sft_cal.jsonl
+- HuggingFaceH4/ultrachat_200k@train_sft[:500]       # general chat, so its other skills hold
+conversation_field: messages
+assistant_message_template: "<|im_start|>assistant\n"
+test_size: 0.02
+
+# --- LoRA ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+
+# --- Training ---
+seed: 42
+per_device_train_batch_size: 4
+per_device_eval_batch_size: 4
+num_train_epochs: 2.0
+gradient_accumulation_steps: 4
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 16
+
+# --- Sequence Length ---
+max_length: 4096
+
+# --- Output ---
+output_dir: /outputs/sft-cal
+eval_strategy: epoch
+save_strategy: epoch
+save_total_limit: 2
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+logging_first_step: true
+report_to: none

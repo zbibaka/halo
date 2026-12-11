@@ -31,15 +31,34 @@ def build(real, excluded, seed=2000):
     return items
 
 
+def build_cal(real, excluded, seed=3000):
+    """Round-2 calibration SFT mix: mostly questions the model sometimes gets wrong, so the 8-sample share of right
+    answers (the confidence target) spans 0..1; some easy ones keep 1.0 in the data."""
+    rng = random.Random(seed)
+    real_by_kind = {}
+    for item in real:
+        real_by_kind.setdefault(item["kind"], []).append(item)
+    items = (make_items(700, seed + 1, kinds=("passage",), stress="conflict")
+             + make_items(700, seed + 2, difficulties=(4, 5, 6, 7, 8), kinds=("passage",))
+             + make_items(400, seed + 3, difficulties=(5, 6, 7, 8), kinds=("arith",))
+             + make_items(200, seed + 4)
+             + rng.sample(real_by_kind.get("squad2", []), min(750, len(real_by_kind.get("squad2", []))))
+             + rng.sample(real_by_kind.get("gsm8k", []), min(250, len(real_by_kind.get("gsm8k", [])))))
+    items = [item for item in items if item["question"] not in excluded]
+    rng.shuffle(items)
+    return items
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--real", required=True, help="real training items JSONL (make_transfer_items.py --tag=-train)")
     p.add_argument("--exclude", nargs="*", default=[], help="items JSONL files whose questions must not be trained on")
     p.add_argument("--out", required=True)
+    p.add_argument("--mix", choices=("grpo", "cal"), default="grpo", help="cal: round-2 calibration SFT questions")
     a = p.parse_args()
     read = lambda path: [json.loads(line) for line in open(path, encoding="utf-8") if line.strip()]
     excluded = {item["question"] for path in a.exclude for item in read(path)}
-    items = build(read(a.real), excluded)
+    items = (build_cal if a.mix == "cal" else build)(read(a.real), excluded)
     with open(a.out, "w", encoding="utf-8") as f:
         f.writelines(json.dumps(item) + "\n" for item in items)
     mix = Counter(item.get("stress") or item["kind"] for item in items)
