@@ -5,6 +5,9 @@ python hf_jobs.py upload --adapter <sft checkpoint dir> --items <grpo_items.json
     private bucket <user>/halo-runs: code/ (this folder, data/grpo_items.jsonl) and sft-adapter/
 python hf_jobs.py merge --go     fold the SFT LoRA into the base -> bucket sft-merged/ (CPU job)
 python hf_jobs.py grpo --go      vLLM rollout server (H200) + GRPO trainer (H200) in one network group
+python hf_jobs.py eval --sets gen=<items.jsonl> stress=<items.jsonl> ... --go
+    one H200 job: vLLM serves sft-merged + the GRPO LoRA as `tuned`, evaluate.py runs each item file, reports land
+    in bucket results/grpo-<name>/; the job exits (stops billing) when the last set is done
 python hf_jobs.py status         recent jobs; `hf jobs logs <id>` streams one
 """
 import argparse
@@ -18,6 +21,7 @@ HERE = Path(__file__).parent
 HALO = "public.ecr.aws/whitecircle/halo:hopper-1.3.0"
 VLLM = "public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0"
 GROUP = "calib-grpo"
+EVAL_FILES = ["evaluate.py", "generator.py", "report_html.py", "scorer.py"]
 CODE_FILES = ["calibration_env.py", "scorer.py", "train_grpo.py", "grpo_calib.yaml", "test_calibration_env.py"]
 
 
@@ -79,6 +83,32 @@ def grpo(api, a):
     print("\nThe server job keeps running (and billing) after training ends: cancel it with `hf jobs cancel <id>`.")
 
 
+def evaluate(api, a):
+    b, sets = bucket(api), dict(s.split("=", 1) for s in a.sets)
+    print(f"upload {EVAL_FILES} + {list(sets)} items to bucket code-eval/")
+    if a.go:
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in EVAL_FILES:
+                shutil.copy(HERE / name, tmp)
+            for name, path in sets.items():
+                shutil.copy(path, Path(tmp, f"{name}.jsonl"))
+            api.sync_bucket(tmp, f"hf://buckets/{b}/code-eval", delete=True)
+    serve = (f"vllm serve /outputs/sft-merged --served-model-name base --port 8000 --max-model-len 8192"
+             f" --enable-lora --max-lora-rank {a.lora_rank} --lora-modules tuned=/outputs/{a.eval_adapter}")
+    runs = " ; ".join(  # write locally, copy whole folders to the bucket mount (no appends on it)
+        f"python3 evaluate.py --model tuned --items /code/{n}.jsonl --seeds 0,1,2 --k 4 --workers 128"
+        f" --out /tmp/r/{n} ; mkdir -p /outputs/results && cp -r /tmp/r/{n} /outputs/results/{a.label}-{n}"
+        for n in sets)
+    up = "python3 -c 'import urllib.request as u; u.urlopen(\"http://localhost:8000/health\")' 2>/dev/null"
+    script = (f"cp -r /code /tmp/code && cd /tmp/code && ({serve} > /tmp/vllm.log 2>&1 &)"
+              f" ; for i in $(seq 180); do {up} && break; sleep 5; done"
+              f" ; {up} || {{ tail -50 /tmp/vllm.log; exit 1; }} ; {runs} ; pkill -f 'vllm serve' || true")
+    out = Volume(type="bucket", source=b, mount_path="/outputs")
+    code = Volume(type="bucket", source=b, mount_path="/code", path="code-eval", read_only=True)
+    submit(api, a.go, name=f"calib-eval-{a.label}", image=VLLM, flavor="h200", timeout=a.timeout,
+           volumes=[out, code], command=["bash", "-lc", script])
+
+
 def status(api, a):
     for job in list(api.list_jobs())[:10]:
         print(job.id, job.status.stage, getattr(job, "name", ""), job.flavor)
@@ -86,13 +116,17 @@ def status(api, a):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("step", choices=["upload", "merge", "grpo", "status"])
+    p.add_argument("step", choices=["upload", "merge", "grpo", "eval", "status"])
     p.add_argument("--adapter", help="upload: local SFT checkpoint directory")
     p.add_argument("--items", help="upload: grpo_items.jsonl")
     p.add_argument("--timeout", default="4h", help="grpo: per-job time limit, the cap on what a stuck run costs")
+    p.add_argument("--sets", nargs="+", default=[], help="eval: name=items.jsonl, one per test set")
+    p.add_argument("--eval_adapter", default="grpo-calib/checkpoint-116", help="eval: LoRA in bucket")
+    p.add_argument("--lora_rank", type=int, default=32, help="eval: lora_r of grpo_calib.yaml")
+    p.add_argument("--label", default="grpo", help="eval: results/<label>-<set>/")
     p.add_argument("--go", action="store_true", help="actually create/upload/submit (billed)")
     a = p.parse_args()
-    {"upload": upload, "merge": merge, "grpo": grpo, "status": status}[a.step](HfApi(), a)
+    {"upload": upload, "merge": merge, "grpo": grpo, "eval": evaluate, "status": status}[a.step](HfApi(), a)
 
 
 if __name__ == "__main__":
