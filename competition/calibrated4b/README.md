@@ -55,6 +55,17 @@ PYTHONPATH=/workspace:/workspace/competition/calibrated4b torchrun --nproc_per_n
 PYTHONPATH=/workspace:/workspace/competition/calibrated4b pytest competition/calibrated4b/test_calibration_env.py   # environment test, in the image
 ```
 
+The GRPO run itself (`grpo_calib.yaml`) starts from the SFT model and trains on `make_grpo_items.py`'s 950 hard
+questions (200 with conflicting facts, seeds 2000+, test questions excluded). It runs on Hugging Face Jobs, with a
+vLLM rollout server and the trainer as two H200 jobs in one network group; each step prints its plan without `--go`:
+
+```bash
+python make_grpo_items.py --real real_train_items.jsonl --exclude results/*/items.jsonl --out grpo_items.jsonl
+python hf_jobs.py upload --adapter checkpoints/sft-lora/checkpoint-776 --items grpo_items.jsonl --go
+python hf_jobs.py merge --go    # SFT LoRA folded into the base: the GRPO starting point
+python hf_jobs.py grpo --go     # then `hf jobs cancel` the server job once training ends
+```
+
 - Reply format: `scorer.SYSTEM_PROMPT` (ends with `Answer:` and `Confidence:` lines).
 - `responses.jsonl` rows: `{"id": "s0-00001", "response": "...full model reply..."}`.
 - Report: accuracy, Brier, ECE, AUROC, selective accuracy at 50% and 80% coverage, missing-confidence rate,
