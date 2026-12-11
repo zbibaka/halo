@@ -44,6 +44,7 @@ def build_row(item, samples, rng, keep):
                      {"content": item["question"], "role": "user"},
                      {"content": reply, "role": "assistant"}],
         "id": item["id"], "kind": item["kind"], "difficulty": item["difficulty"], "confidence_target": target,
+        **({"stress": item["stress"]} if item.get("stress") else {}),
     }
 
 
@@ -76,6 +77,8 @@ def main():
                    help="correct: rejection sampling (default); any: calibration-only ablation")
     p.add_argument("--max_full_share", type=float, default=1.0,
                    help="cap the share of target-1.0 rows (0.4 = at most 40%%), dropping random ones")
+    p.add_argument("--cap_groups", nargs="*", default=[],
+                   help="apply --max_full_share only within these kinds/stress groups (e.g. arith gsm8k); default all")
     p.add_argument("--from_samples", help="a saved .samples.jsonl to rebuild rows from, instead of sampling")
     p.add_argument("--n", type=int, default=4000)
     p.add_argument("--item_seed", type=int, default=1000, help="training seeds are 1000+, eval seeds 0-99")
@@ -102,11 +105,14 @@ def main():
     rows = [build_row(item, samples, rng, a.keep) for item, samples in pairs]
     kept = [row for row in rows if row is not None]
     qualified = len(kept)
-    full = [row for row in kept if row["confidence_target"] == 1.0]
-    rest = [row for row in kept if row["confidence_target"] < 1.0]
+    group = lambda row: row.get("stress") or row["kind"]
+    capped = [row for row in kept if not a.cap_groups or group(row) in a.cap_groups]
+    full = [row for row in capped if row["confidence_target"] == 1.0]
+    rest = [row for row in capped if row["confidence_target"] < 1.0]
     cap = int(a.max_full_share / (1 - a.max_full_share) * len(rest)) if a.max_full_share < 1 else len(full)
-    if len(full) > cap:
-        kept = rest + rng.sample(full, cap)
+    if len(full) > cap:  # rows outside --cap_groups stay whole, so look-alike items keep their 1.0 examples
+        drop = {id(row) for row in rng.sample(full, len(full) - cap)}
+        kept = [row for row in kept if id(row) not in drop]
         rng.shuffle(kept)
     with open(a.out, "w", encoding="utf-8") as f:
         f.writelines(json.dumps(row) + "\n" for row in kept)

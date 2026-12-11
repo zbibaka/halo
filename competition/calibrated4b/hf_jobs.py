@@ -149,7 +149,7 @@ def sft(api, a):
         image, script = a.vllm_image, ("(python3 -m pip install -q trl peft datasets || uv pip install --system trl peft"
                                        " datasets) && python3 /code/sft_trl.py --model /outputs/grpo1-merged"
                                        " --data /code/data/sft_cal.jsonl --out /tmp/sft-cal"
-                                       " && mkdir -p /outputs/sft-cal && cp -r /tmp/sft-cal/final /outputs/sft-cal/")
+                                       f" && mkdir -p /outputs/{a.sft_out} && cp -r /tmp/sft-cal/final /outputs/{a.sft_out}/")
     else:
         image, script = HALO, "cd /workspace && python scripts/training/sft.py /code/sft_cal.yaml"
     submit(api, a.go, name="calib-sft-cal", image=image, flavor="h200", timeout=a.timeout, volumes=[out, code],
@@ -170,6 +170,7 @@ def main():
     p.add_argument("--merge_from", default="sft-adapter", help="merge: LoRA folder in the bucket")
     p.add_argument("--merge_to", default="sft-merged", help="merge: output folder in the bucket")
     p.add_argument("--sets", nargs="+", default=[], help="eval: name=items.jsonl, one per test set")
+    p.add_argument("--sft_out", default="sft-cal", help="sft --trl: bucket folder for the LoRA (<folder>/final)")
     p.add_argument("--trl", action="store_true", help="sft: train with sft_trl.py in --vllm_image, not Halo")
     p.add_argument("--vllm_image", default=VLLM, help="eval/sample: image with vLLM (vllm/vllm-openai:latest when "
                    "the Halo image cannot be pulled: public.ecr.aws answered 'Data limit exceeded' on 2026-12-11)")
