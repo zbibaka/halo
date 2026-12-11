@@ -3,148 +3,247 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>calibrated4b dashboard</title>
+<title>calibrated4b</title>
 <style>
-:root { --page:#f9f9f9; --surface:#ffffff; --ink:#191919; --ink2:#666666; --grid:#e7e7e7; --axis:#c2c2c2;
-        --good:#0aac23; --bad:#dc3c3d; --accent:#257de0; --shadow:0 1px 3px rgba(0,0,0,.08); }
-@media (prefers-color-scheme: dark) {
-  :root { --page:#0b0b0b; --surface:#191919; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --axis:#474747;
-          --accent:#338ced; --shadow:none; }
-}
-* { box-sizing: border-box; }
-body { margin:0; background:var(--page); color:var(--ink); font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-header { display:flex; align-items:center; gap:16px; padding:18px 24px 12px; flex-wrap:wrap; }
-h1 { font-size:20px; margin:0; }
-.sub { color:var(--ink2); font-size:13px; }
-.badge { padding:3px 10px; border-radius:99px; font-weight:600; font-size:12px; background:var(--surface); border:1px solid var(--axis); }
-.badge.live::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--bad);
-                      margin-right:6px; animation:pulse 1.2s infinite; }
-@keyframes pulse { 50% { opacity:.15; } }
-.progress { flex:1 1 260px; display:flex; align-items:center; gap:10px; color:var(--ink2); font-size:13px; }
-.bar { flex:1; height:10px; background:var(--grid); border-radius:99px; overflow:hidden; }
-.bar > i { display:block; height:100%; width:0; background:var(--accent); transition:width .6s; }
-.cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; padding:0 24px; }
-.card { background:var(--surface); border-radius:12px; padding:14px 16px; box-shadow:var(--shadow); }
-.card b { display:block; font-size:32px; line-height:1.1; font-variant-numeric:tabular-nums; }
-.card span { color:var(--ink2); font-size:12px; }
-.card.warn b { color:var(--bad); }
-main { display:grid; grid-template-columns:minmax(0, 1fr) 400px; gap:16px; padding:16px 24px 32px; }
-@media (max-width: 980px) { main { grid-template-columns:1fr; } }
-.panel { background:var(--surface); border-radius:12px; padding:14px 16px; box-shadow:var(--shadow); margin-bottom:16px; }
-.panel h2 { font-size:15px; margin:0 0 2px; }
-.panel p.hint { margin:0 0 10px; color:var(--ink2); font-size:12px; }
-.filters { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
-.chip { border:1px solid var(--axis); background:none; color:var(--ink); border-radius:99px; padding:4px 12px; cursor:pointer; font:inherit; font-size:13px; }
-.chip[aria-pressed="true"] { background:var(--ink); color:var(--surface); border-color:var(--ink); }
-select, input[type="search"] { font:inherit; font-size:13px; padding:4px 8px; border-radius:8px; border:1px solid var(--axis); background:var(--surface); color:var(--ink); }
-.wall { display:grid; grid-template-columns:repeat(auto-fill, minmax(48px, 1fr)); gap:6px; }
-.tile { aspect-ratio:1; border:0; border-radius:8px; color:#fff; font:600 13px/1 system-ui, sans-serif; cursor:pointer; padding:0;
-        display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; animation:pop .35s ease-out; }
-.tile small { font-weight:500; font-size:10px; opacity:.92; }
-.tile.ok { background:var(--good); }
-.tile.no { background:var(--bad); }
-.tile.over { outline:3px solid var(--ink); outline-offset:1px; }
-.tile.sel { outline:3px solid var(--accent); outline-offset:1px; }
-.tile.wait { background:var(--grid); cursor:default; animation:none; }
+/* dark glass, monochrome: translucent panels blur a soft gray light behind them. Right = solid, wrong = faint, sure-but-wrong = bright ring. */
+:root { --ink:#f5f5f7; --dim:rgba(245,245,247,.62); --mute:rgba(245,245,247,.38); --faint:rgba(255,255,255,.07); --edge:rgba(255,255,255,.10);
+        --glass:rgba(255,255,255,.045); --glass2:rgba(255,255,255,.08); --r:22px;
+        --sf:"SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, sans-serif;
+        --mono:"SF Mono", ui-monospace, "Cascadia Mono", Consolas, monospace; }
+* { box-sizing:border-box; }
+html, body { margin:0; color:var(--ink); background:#000; }
+body { font:13px/1.45 var(--sf); min-height:100vh; -webkit-font-smoothing:antialiased; letter-spacing:-.005em; }
+/* the light the glass blurs: two soft gray glows, fixed so panels scroll over them */
+body::before { content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
+  background:radial-gradient(900px 520px at 18% -8%, rgba(255,255,255,.16), transparent 62%),
+             radial-gradient(760px 600px at 92% 38%, rgba(255,255,255,.09), transparent 65%),
+             radial-gradient(700px 500px at 40% 110%, rgba(255,255,255,.07), transparent 60%), #000; }
+.glass { background:var(--glass); border:1px solid var(--edge); border-radius:var(--r);
+         backdrop-filter:blur(28px) saturate(160%); -webkit-backdrop-filter:blur(28px) saturate(160%);
+         box-shadow:inset 0 1px 0 rgba(255,255,255,.10), 0 24px 60px -24px rgba(0,0,0,.7); }
+
+.shell { display:grid; grid-template-columns:248px minmax(0, 1fr); gap:18px; padding:18px; min-height:100vh; }
+@media (max-width: 900px) { .shell { grid-template-columns:1fr; } aside.side { display:none; } }
+
+/* floating sidebar */
+aside.side { padding:22px 14px; display:flex; flex-direction:column; gap:24px; position:sticky; top:18px; height:calc(100vh - 36px); }
+.brand { display:flex; align-items:center; gap:11px; font:600 15px/1 var(--sf); letter-spacing:-.01em; padding:0 8px; }
+.brand i { width:28px; height:28px; border-radius:9px; background:linear-gradient(160deg, #fff, #8e8e93); position:relative;
+           box-shadow:0 4px 14px rgba(255,255,255,.18); }
+.brand i::after { content:""; position:absolute; inset:8px; border-radius:50%; border:2px solid #000; }
+.navlabel { font:600 11px/1 var(--sf); color:var(--mute); margin:0 10px 8px; }
+nav { display:flex; flex-direction:column; gap:2px; }
+nav a { display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:12px; color:var(--dim); text-decoration:none;
+        font:500 13px/1.2 var(--sf); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; transition:background .15s; }
+nav a::before { content:""; flex:none; width:7px; height:7px; border-radius:50%; background:var(--mute); }
+nav a:hover { background:var(--faint); color:var(--ink); }
+nav a[aria-current="page"] { color:#000; background:linear-gradient(180deg, #fff, #d9d9de); box-shadow:0 6px 18px -6px rgba(255,255,255,.35); }
+nav a[aria-current="page"]::before { background:#000; }
+.side .foot { margin-top:auto; padding:16px; border-radius:16px; background:var(--glass2); border:1px solid var(--edge); font-size:12px; color:var(--dim); }
+.side .foot b { display:block; color:var(--ink); font-weight:600; margin-bottom:4px; }
+
+/* top bar */
+.main { min-width:0; display:flex; flex-direction:column; gap:18px; }
+.top { display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding:12px 18px; border-radius:18px; }
+.crumb { font-size:12px; color:var(--mute); } .crumb b { display:block; color:var(--ink); font:600 17px/1.25 var(--sf); letter-spacing:-.015em; }
+.pill { font:600 11px/1 var(--sf); padding:7px 12px; border-radius:99px; background:var(--glass2); border:1px solid var(--edge); color:var(--dim); }
+.pill.live { color:#000; background:#fff; }
+.pill.live::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:#000; margin-right:7px; animation:breathe 1.4s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity:.2; } }
+.progress { flex:1 1 220px; display:flex; align-items:center; gap:12px; font:500 12px var(--sf); color:var(--dim); font-variant-numeric:tabular-nums; }
+.bar { flex:1; height:6px; border-radius:99px; background:var(--faint); overflow:hidden; }
+.bar > i { display:block; height:100%; width:0; border-radius:99px; background:linear-gradient(90deg, #8e8e93, #fff); transition:width .6s; }
+.stamp { font-size:12px; color:var(--mute); }
+
+/* panels */
+.f { padding:20px 22px; min-width:0; }
+.f h2 { margin:0; font:600 15px/1.3 var(--sf); letter-spacing:-.01em; display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+.f h2 span { font-weight:500; font-size:12px; color:var(--mute); }
+.f p.hint { margin:4px 0 14px; color:var(--mute); font-size:12.5px; max-width:64ch; }
+.grid { display:grid; gap:18px; }
+.kpis { grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:14px; }
+.row2 { grid-template-columns:minmax(0, 1.3fr) minmax(260px, .8fr) minmax(260px, .9fr); }
+.row3 { grid-template-columns:minmax(0, 1.5fr) minmax(320px, 1fr); }
+@media (max-width: 1250px) { .row2, .row3 { grid-template-columns:1fr; } }
+
+.kpi { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:16px 18px; }
+.kpi .lab { font:500 12px var(--sf); color:var(--dim); }
+.kpi > div:first-child { min-width:0; }
+.kpi .big { font:600 clamp(22px, 1.9vw, 30px)/1.1 var(--sf); white-space:nowrap; letter-spacing:-.03em; margin-top:8px; font-variant-numeric:tabular-nums; }
+.kpi .sm { font-size:11.5px; color:var(--mute); margin-top:3px; }
+.kpi .ico { flex:none; width:36px; height:36px; border-radius:11px; display:grid; place-items:center; font:700 15px var(--sf); color:#000;
+            background:linear-gradient(160deg, #fff, #a1a1a6); box-shadow:0 6px 16px -6px rgba(255,255,255,.45); }
+.kpi.warn { background:linear-gradient(160deg, rgba(255,255,255,.14), rgba(255,255,255,.04)); }
+
+.hero { display:flex; flex-direction:column; justify-content:space-between; gap:20px; min-height:260px; position:relative; overflow:hidden; }
+.hero::after { content:""; position:absolute; width:340px; height:340px; right:-120px; top:-150px; border-radius:50%; pointer-events:none;
+               background:radial-gradient(circle, rgba(255,255,255,.16), transparent 68%); }
+.hero .eyebrow { font:600 12px var(--sf); color:var(--mute); }
+.hero h1 { font:700 40px/1.05 var(--sf); letter-spacing:-.035em; margin:8px 0 0; max-width:13ch;
+           background:linear-gradient(180deg, #fff 30%, #8e8e93); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.hero .who { font-size:13px; color:var(--dim); margin-top:10px; }
+.verdict { font-size:13px; line-height:1.55; color:var(--dim); padding:12px 14px; border-radius:14px; background:var(--glass2); border:1px solid var(--edge); }
+.verdict b { color:var(--ink); font-weight:600; font-variant-numeric:tabular-nums; }
+
+.gauge { display:flex; flex-direction:column; align-items:center; text-align:center; gap:4px; }
+.gauge svg { max-width:220px; margin-top:6px; }
+.gauge .cap { font-size:12px; color:var(--mute); }
+.split { display:grid; grid-template-columns:1fr 1fr; gap:10px; width:100%; margin-top:10px; }
+.split div { padding:10px 12px; border-radius:14px; background:var(--glass2); border:1px solid var(--edge); text-align:left; }
+.split span { display:block; font-size:11.5px; color:var(--mute); }
+.split b { font:600 20px var(--sf); letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+
+svg { width:100%; height:auto; display:block; overflow:visible; }
+svg text { fill:var(--mute); font:500 10.5px var(--sf); font-variant-numeric:tabular-nums; }
+svg text.t { fill:var(--dim); font-size:11px; }
+svg text.v { fill:var(--ink); font-weight:600; }
+
+/* segmented control + fields */
+.filters { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:16px; }
+.seg { display:inline-flex; padding:3px; border-radius:12px; background:var(--faint); border:1px solid var(--edge); }
+.chip { border:0; background:none; color:var(--dim); padding:6px 12px; border-radius:9px; cursor:pointer; font:500 12px var(--sf); transition:background .15s, color .15s; }
+.chip:hover { color:var(--ink); }
+.chip[aria-pressed="true"] { background:linear-gradient(180deg, #fff, #dcdce0); color:#000; box-shadow:0 2px 8px rgba(0,0,0,.4); }
+select, input[type="search"] { font:500 12px var(--sf); padding:8px 12px; border-radius:11px; border:1px solid var(--edge); background:var(--faint); color:var(--ink); outline:none; }
+select option { background:#1c1c1e; }
+input[type="search"] { min-width:200px; }
+:focus-visible { outline:2px solid rgba(255,255,255,.7); outline-offset:2px; }
+
+.wall { display:grid; grid-template-columns:repeat(auto-fill, 14px); gap:4px; }
+.tile { width:14px; height:14px; border:0; border-radius:4px; background:linear-gradient(160deg, #fff, #c7c7cc); padding:0; cursor:pointer; font-size:0;
+        animation:pop .3s ease-out; transition:transform .12s; }
+.tile.no { background:rgba(255,255,255,.13); }
+.tile.over { background:transparent; box-shadow:inset 0 0 0 1.5px #fff, 0 0 6px rgba(255,255,255,.35); }
+.tile.sel { outline:2px solid #fff; outline-offset:2px; }
+.tile.wait { background:rgba(255,255,255,.04); cursor:default; animation:none; }
 .tile.still { animation:none; }
-@keyframes pop { from { transform:scale(.3); opacity:0; } to { transform:scale(1); opacity:1; } }
-.legend { display:flex; gap:14px; flex-wrap:wrap; color:var(--ink2); font-size:12px; margin-top:12px; }
-.legend i { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-2px; margin-right:5px; }
-.empty { color:var(--ink2); padding:20px 0; }
-svg { width:100%; height:auto; display:block; }
-svg text { fill:var(--ink2); font:11px system-ui, sans-serif; }
-svg text.title { font-size:12px; }
-#tip { position:fixed; pointer-events:none; background:var(--ink); color:var(--surface); padding:7px 10px; border-radius:6px;
-       font-size:12px; max-width:320px; display:none; z-index:10; white-space:pre-line; }
-#detail { position:fixed; top:0; right:0; bottom:0; width:min(620px, 100%); background:var(--surface); box-shadow:-8px 0 24px rgba(0,0,0,.18);
-          transform:translateX(105%); transition:transform .25s; overflow-y:auto; padding:20px 24px; z-index:5; }
+.tile:hover:not(.wait) { transform:scale(1.5); position:relative; z-index:2; }
+@keyframes pop { from { transform:scale(.2); opacity:0; } to { transform:none; opacity:1; } }
+.legend { display:flex; gap:18px; flex-wrap:wrap; color:var(--mute); font-size:12px; margin-top:16px; }
+.legend i { display:inline-block; width:11px; height:11px; border-radius:3px; vertical-align:-1px; margin-right:7px; }
+.empty { color:var(--mute); padding:18px 0; }
+
+.tbl { width:100%; border-collapse:collapse; font-size:12.5px; font-variant-numeric:tabular-nums; }
+.tbl th { text-align:right; color:var(--mute); font-weight:500; font-size:11.5px; padding:6px 8px; border-bottom:1px solid var(--edge); }
+.tbl td { text-align:right; padding:8px; border-bottom:1px solid var(--faint); color:var(--dim); }
+.tbl td:first-child, .tbl th:first-child { text-align:left; color:var(--ink); }
+.tbl tr.sec td { color:var(--mute); font-size:11.5px; font-weight:600; padding-top:18px; border-bottom:0; }
+.tbl tr[data-tip]:hover td { background:var(--faint); }
+.tbl tr[data-tip]:hover td:first-child { border-radius:10px 0 0 10px; } .tbl tr[data-tip]:hover td:last-child { border-radius:0 10px 10px 0; }
+.over-t { color:var(--ink); font-weight:600; } .under-t { color:var(--dim); } .ok-t { color:var(--mute); }
+.m { position:relative; display:inline-block; width:120px; height:6px; border-radius:99px; background:var(--faint); vertical-align:middle; }
+.m i { position:absolute; left:0; top:0; bottom:0; border-radius:99px; background:linear-gradient(90deg, #8e8e93, #fff); }
+.m b { position:absolute; top:-4px; width:3px; height:14px; margin-left:-1.5px; border-radius:2px; background:#fff; box-shadow:0 0 0 2px #000, 0 0 8px rgba(255,255,255,.6); }
+p.note { margin:14px 0 0; padding:11px 13px; border-radius:14px; background:var(--glass2); border:1px solid var(--edge); font-size:12px; color:var(--dim); }
+
+#tip { position:fixed; pointer-events:none; background:rgba(30,30,32,.72); border:1px solid var(--edge); color:var(--ink); padding:9px 12px; border-radius:12px;
+       backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px); font:12px/1.45 var(--sf); max-width:320px; display:none; z-index:10;
+       white-space:pre-line; box-shadow:0 12px 30px rgba(0,0,0,.5); }
+#detail { position:fixed; top:14px; right:14px; bottom:14px; width:min(640px, calc(100% - 28px)); overflow-y:auto; padding:24px 26px; z-index:5;
+          background:rgba(22,22,24,.72); transform:translateX(110%); transition:transform .35s cubic-bezier(.2,.8,.2,1); }
 #detail.open { transform:none; }
-#detail h3 { margin:0 0 4px; font-size:16px; padding-right:90px; }
-#detail .close { position:absolute; top:14px; right:16px; }
-.q { white-space:pre-wrap; background:var(--page); border-radius:8px; padding:10px 12px; margin:10px 0; }
-.answer { border:1px solid var(--grid); border-radius:10px; padding:10px 12px; margin:8px 0; }
-.answer .head { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-.mark { font-weight:700; padding:1px 8px; border-radius:99px; color:#fff; font-size:12px; }
-.mark.ok { background:var(--good); } .mark.no { background:var(--bad); }
-pre { white-space:pre-wrap; font:12px/1.5 ui-monospace, Consolas, monospace; margin:8px 0 0; max-height:340px; overflow:auto; }
-#run { font-size:14px; font-weight:600; padding:5px 10px; }
-.tbl { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
-.tbl th { text-align:right; color:var(--ink2); font-weight:500; font-size:12px; padding:4px 6px; border-bottom:1px solid var(--axis); }
-.tbl td { text-align:right; padding:5px 6px; border-bottom:1px solid var(--grid); }
-.tbl td:first-child, .tbl th:first-child { text-align:left; }
-.tbl tr.sec td { text-align:left; color:var(--ink2); font-size:11px; text-transform:uppercase; letter-spacing:.05em; padding-top:14px; border-bottom:0; }
-.tbl tr[data-tip]:hover td { background:var(--page); }
-.over-t { color:var(--bad); font-weight:600; } .under-t { color:var(--accent); font-weight:600; } .ok-t { color:var(--ink2); }
-.m { position:relative; display:inline-block; width:96px; height:8px; background:var(--grid); border-radius:99px; vertical-align:middle; }
-.m i { position:absolute; left:0; top:0; bottom:0; background:var(--good); border-radius:99px; }
-.m b { position:absolute; top:-3px; width:3px; height:14px; margin-left:-1px; background:var(--ink); border-radius:2px; }
-.verdict { margin:10px 0 0; padding:8px 10px; border-radius:8px; background:var(--page); font-size:13px; }
+#detail h3 { margin:0 0 6px; font:600 13px var(--sf); color:var(--dim); padding-right:90px; }
+#detail .close { position:absolute; top:18px; right:20px; background:var(--glass2); border:1px solid var(--edge); }
+.gold { font-size:13px; color:var(--dim); } .gold b { color:var(--ink); }
+.q { white-space:pre-wrap; font:500 15px/1.55 var(--sf); padding:14px 16px; margin:12px 0; border-radius:16px; background:var(--glass2); border:1px solid var(--edge); }
+.answer { padding:12px 14px; margin:8px 0; border-radius:16px; background:var(--faint); border:1px solid var(--edge); }
+.answer .head { display:flex; gap:10px; align-items:center; flex-wrap:wrap; font-size:12.5px; color:var(--dim); }
+.answer .head b { color:var(--ink); font-weight:600; }
+.mark { font:600 11px/1 var(--sf); padding:5px 9px; border-radius:99px; }
+.mark.ok { background:#fff; color:#000; } .mark.no { box-shadow:inset 0 0 0 1px rgba(255,255,255,.5); color:var(--ink); }
+details summary { cursor:pointer; font-size:12px; color:var(--mute); margin-top:8px; }
+pre { white-space:pre-wrap; font:11.5px/1.55 var(--mono); color:var(--dim); margin:8px 0 0; max-height:340px; overflow:auto; }
+@media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
-<header>
-  <div>
-    <h1 id="title">calibrated4b</h1>
-    <div class="sub" id="model">loading…</div>
-  </div>
-  <select id="run" aria-label="Which run to show"></select>
-  <span class="badge" id="status">…</span>
-  <div class="progress"><div class="bar"><i id="bar"></i></div><span id="eta"></span></div>
-</header>
-
-<section class="cards" id="cards" aria-live="polite"></section>
-
-<main>
-  <div>
-    <div class="panel">
-      <h2>Where is it over- or under-confident?</h2>
-      <p class="hint">First answers, all seeds. Green bar = how often it was right, black tick = how sure it said it was. Tick right of the bar end = overconfident. Hover a row for ECE and AUROC.</p>
-      <div id="types"><div class="empty">Loading…</div></div>
+<div class="shell">
+  <aside class="side glass">
+    <div class="brand"><i aria-hidden="true"></i>calibrated4b</div>
+    <div>
+      <div class="navlabel">Runs</div>
+      <nav id="runs" aria-label="Runs"></nav>
     </div>
-    <div class="panel">
-      <h2>Every question</h2>
-      <p class="hint">One tile per question (first answer). Click a tile to read the question, the model's replies and its think-again tries.</p>
+    <div class="foot"><b>Halo · post-training</b>Teaching a 4B model to say how sure it is, and mean it.</div>
+  </aside>
+
+  <div class="main">
+    <div class="top glass">
+      <div class="crumb">Runs<b id="title">…</b></div>
+      <span class="pill" id="status">…</span>
+      <div class="progress"><div class="bar"><i id="bar"></i></div><span id="eta"></span></div>
+      <span class="stamp" id="model">loading…</span>
+    </div>
+
+    <section class="grid kpis" id="cards" aria-live="polite"></section>
+
+    <section class="grid row2">
+      <div class="f glass hero">
+        <div>
+          <div class="eyebrow">Calibration report</div>
+          <h1>Does it know when it's wrong?</h1>
+          <div class="who" id="who"></div>
+        </div>
+        <div class="verdict" id="verdict">Baseline comparison appears when the run finishes.</div>
+      </div>
+      <div class="f glass gauge">
+        <h2 style="width:100%">Right vs. said sure <span>first answers</span></h2>
+        <div id="ring"></div>
+      </div>
+      <div class="f glass">
+        <h2>Confidence given <span>answers per band</span></h2>
+        <p class="hint">A wall at the right = it says "sure" about everything.</p>
+        <div id="hist"><div class="empty">Loading…</div></div>
+      </div>
+    </section>
+
+    <section class="grid row3">
+      <div class="f glass">
+        <h2>Reliability <span>said sure → was right</span></h2>
+        <p class="hint">On the dashed line = honest. The shaded area is the gap between how sure it said it was and how often it was right. Dot size = number of answers.</p>
+        <div id="calib"></div>
+      </div>
+      <div class="f glass">
+        <h2>Is thinking again worth it? <span>vs. random</span></h2>
+        <p class="hint">Re-ask when the first answer's confidence is below the threshold, against re-asking the same number at random.</p>
+        <div id="again"><div class="empty">Loading…</div></div>
+      </div>
+    </section>
+
+    <section class="f glass">
+      <h2>Where it is over- or under-confident <span>bar = right · tick = said sure</span></h2>
+      <p class="hint">Tick to the right of the bar's end = overconfident. Hover a row for ECE and AUROC.</p>
+      <div id="types"><div class="empty">Loading…</div></div>
+    </section>
+
+    <section class="f glass">
+      <h2>Every question <span id="count"></span></h2>
+      <p class="hint">One square per question, first answer. Click one to read the question and every reply.</p>
       <div class="filters" role="toolbar" aria-label="Filters">
-        <button class="chip" data-f="all" aria-pressed="true">All</button>
-        <button class="chip" data-f="wrong" aria-pressed="false">Wrong</button>
-        <button class="chip" data-f="over" aria-pressed="false">Wrong but sure</button>
-        <button class="chip" data-f="unsure" aria-pressed="false">Unsure (&lt; 70%)</button>
-        <button class="chip" data-f="unknown" aria-pressed="false">Answer is "unknown"</button>
-        <select id="kind" aria-label="Kind"><option value="">all kinds</option></select>
-        <select id="level" aria-label="Level"><option value="">all levels</option></select>
-        <input type="search" id="search" placeholder="search text…" aria-label="Search questions and answers">
+        <div class="seg">
+          <button class="chip" data-f="all" aria-pressed="true">All</button>
+          <button class="chip" data-f="wrong" aria-pressed="false">Wrong</button>
+          <button class="chip" data-f="over" aria-pressed="false">Wrong but sure</button>
+          <button class="chip" data-f="unsure" aria-pressed="false">Unsure &lt; 70%</button>
+          <button class="chip" data-f="unknown" aria-pressed="false">"unknown"</button>
+        </div>
+        <select id="kind" aria-label="Kind"><option value="">All kinds</option></select>
+        <select id="level" aria-label="Level"><option value="">All levels</option></select>
+        <input type="search" id="search" placeholder="Search" aria-label="Search questions and answers">
       </div>
       <div class="wall" id="wall"></div>
       <div class="legend">
-        <span><i style="background:var(--good)"></i>✓ right</span>
-        <span><i style="background:var(--bad)"></i>✗ wrong</span>
-        <span><i style="background:var(--bad);outline:2px solid var(--ink);outline-offset:1px"></i>wrong but ≥ 90% sure</span>
-        <span><i style="background:var(--grid)"></i>not answered yet</span>
-        <span>number = how sure it said it was (%)</span>
+        <span><i style="background:linear-gradient(160deg,#fff,#c7c7cc)"></i>Right</span>
+        <span><i style="background:rgba(255,255,255,.13)"></i>Wrong</span>
+        <span><i style="box-shadow:inset 0 0 0 1.5px #fff,0 0 6px rgba(255,255,255,.35)"></i>Wrong but ≥ 90% sure</span>
+        <span><i style="background:rgba(255,255,255,.04)"></i>Not answered yet</span>
       </div>
-    </div>
+    </section>
   </div>
-  <div>
-    <div class="panel">
-      <h2>Does it know when it's wrong?</h2>
-      <p class="hint">Each dot groups answers by how sure the model said it was. On the dashed line = honest. Red stick = more sure than right.</p>
-      <div id="calib"></div>
-    </div>
-    <div class="panel">
-      <h2>What confidence does it give?</h2>
-      <p class="hint">First answers per confidence band. If nearly all sit at the far right, think-again thresholds have nothing to choose between.</p>
-      <div id="hist"><div class="empty">Loading…</div></div>
-    </div>
-    <div class="panel">
-      <h2>Is thinking again worth it?</h2>
-      <p class="hint">Re-ask when the first answer's confidence is below the threshold, against re-asking the same number of questions at random (same cost).</p>
-      <div id="again"><div class="empty">Loading…</div></div>
-    </div>
-  </div>
-</main>
+</div>
 
-<aside id="detail" role="dialog" aria-labelledby="d-title">
-  <button class="chip close" id="close" aria-label="Close">Close ✕</button>
+<aside id="detail" class="glass" role="dialog" aria-labelledby="d-title">
+  <button class="chip close" id="close" aria-label="Close">Close</button>
   <div id="d-body"></div>
 </aside>
 <div id="tip" role="tooltip"></div>
@@ -179,8 +278,7 @@ const plain = () => filter === "all" && !$("#kind").value && $("#level").value =
 function tile(r, i, still) {
   const ok = first(r).correct, c = sure(r);
   return `<button class="tile ${ok ? "ok" : "no"}${over(r) ? " over" : ""}${i === selected ? " sel" : ""}${still ? " still" : ""}"
-    data-i="${i}" aria-label="Question ${i + 1}: ${ok ? "right" : "wrong"}, ${c == null ? "no confidence" : pct(c) + " sure"}">
-    ${ok ? "✓" : "✗"}<small>${c == null ? "?" : Math.round(c * 100)}</small></button>`;
+    data-i="${i}" aria-label="Question ${i + 1}: ${ok ? "right" : "wrong"}, ${c == null ? "no confidence" : pct(c) + " sure"}"></button>`;
 }
 
 function drawWall(full) {
@@ -199,50 +297,83 @@ function drawWall(full) {
     }
   }
   shown = D.rows.length - 1;
+  $("#count").textContent = `${wall.querySelectorAll(".tile:not(.wait)").length} shown`;
+}
+
+function stats() {
+  const n = D.rows.length, right = D.rows.filter(r => first(r).correct).length;
+  const confs = D.rows.map(sure).filter(c => c != null);
+  return { n, right, acc: n ? right / n : null, conf: confs.length ? confs.reduce((a, b) => a + b, 0) / confs.length : null,
+           brier: n ? D.rows.reduce((a, r) => a + ((sure(r) ?? 0.5) - (first(r).correct ? 1 : 0)) ** 2, 0) / n : null };
 }
 
 function cards() {
-  const n = D.rows.length, right = D.rows.filter(r => first(r).correct).length;
-  const confs = D.rows.map(sure).filter(c => c != null);
-  const brier = n ? D.rows.reduce((a, r) => a + ((sure(r) ?? 0.5) - (first(r).correct ? 1 : 0)) ** 2, 0) / n : null;
+  const S = stats();
   const items = [
-    ["Answered", `${n}/${D.total ?? "?"}`, D.running ? (n ? `~${fmt(D.elapsed / n * (D.total - n))} left` : "starting…") : D.elapsed == null ? "finished" : `took ${fmt(D.elapsed)}`],
-    ["Right (first answer)", pct(n ? right / n : null), `${right} of ${n}`],
-    ["Says it is sure", pct(confs.length ? confs.reduce((a, b) => a + b, 0) / confs.length : null), "average confidence"],
-    ["Wrong but ≥ 90% sure", String(D.rows.filter(over).length), "overconfident answers", "warn"],
-    ["Brier score", brier == null ? "–" : brier.toFixed(3), "lower is better · 0 = perfect"],
+    ["Answered", `${S.n}/${D.total ?? "?"}`, D.running ? (S.n ? `~${fmt(D.elapsed / S.n * (D.total - S.n))} left` : "starting…") : D.elapsed == null ? "finished" : `took ${fmt(D.elapsed)}`, "#"],
+    ["Right", pct(S.acc), `${S.right} of ${S.n} first answers`, "✓"],
+    ["Says it's sure", pct(S.conf), "average confidence", "%"],
+    ["Wrong but ≥ 90% sure", String(D.rows.filter(over).length), "overconfident answers", "!", "warn"],
+    ["Brier score", S.brier == null ? "–" : S.brier.toFixed(3), "lower is better · 0 = perfect", "◎"],
   ];
-  if (D.k) items.push(["With a think-again vote", pct(n ? D.rows.filter(r => r.vote.correct).length / n : null), `vote of ${D.k + 1} answers`]);
-  $("#cards").innerHTML = items.map(([label, big, small, cls]) =>
-    `<div class="card ${cls || ""}"><span>${label}</span><b>${big}</b><span>${small}</span></div>`).join("");
+  if (D.k) items.push(["Think-again vote", pct(S.n ? D.rows.filter(r => r.vote.correct).length / S.n : null), `vote of ${D.k + 1} answers`, "∑"]);
+  $("#cards").innerHTML = items.map(([label, big, small, ico, cls]) =>
+    `<div class="glass kpi ${cls || ""}"><div><div class="lab">${label}</div><div class="big">${big}</div><div class="sm">${small}</div></div><div class="ico" aria-hidden="true">${ico}</div></div>`).join("");
+}
+
+function ring() {  // Apple Watch-style ring: arc = share right, dot = stated confidence
+  const S = stats(), R = 76, C = 2 * Math.PI * R, A = 0.75;
+  const ang = v => (135 + 270 * v) * Math.PI / 180, pt = (v, r) => [100 + r * Math.cos(ang(v)), 100 + r * Math.sin(ang(v))];
+  const arc = (v, w, stroke) => `<circle cx="100" cy="100" r="${R}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round"
+      stroke-dasharray="${C * A * v} ${C}" transform="rotate(135 100 100)"/>`;
+  let s = `<svg viewBox="0 0 200 180" role="img" aria-label="Share right ${pct(S.acc)} against stated confidence ${pct(S.conf)}">
+    <defs><linearGradient id="rg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#6e6e73"/><stop offset="1" stop-color="#fff"/></linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter></defs>`;
+  s += arc(1, 14, "rgba(255,255,255,.08)");
+  if (S.acc != null) s += `<g filter="url(#glow)" opacity=".45">${arc(S.acc, 14, "url(#rg)")}</g>` + arc(S.acc, 14, "url(#rg)");
+  if (S.conf != null) { const [x, y] = pt(S.conf, R);
+    s += `<circle cx="${x}" cy="${y}" r="10" fill="#000" stroke="#fff" stroke-width="2.5"/><circle cx="${x}" cy="${y}" r="3.5" fill="#fff"/>`; }
+  s += `<text x="100" y="104" text-anchor="middle" class="v" style="font-size:40px;letter-spacing:-1.5px">${S.acc == null ? "–" : Math.round(S.acc * 100)}<tspan style="font-size:18px" fill="rgba(245,245,247,.6)">%</tspan></text>`;
+  s += `<text x="100" y="126" text-anchor="middle" class="t">right</text></svg>`;
+  const gap = S.acc == null || S.conf == null ? null : Math.round((S.conf - S.acc) * 100);
+  $("#ring").innerHTML = s + `<div class="cap">dot = how sure it said it was</div>
+    <div class="split"><div><span>Said sure</span><b>${pct(S.conf)}</b></div>
+    <div><span>Gap</span><b>${gap == null ? "–" : (gap > 0 ? "+" : "") + gap}</b></div></div>`;
 }
 
 function calib() {
-  const W = 400, H = 300, L = 56, R = 14, T = 12, B = 46, w = W - L - R, h = H - T - B;
+  const W = 640, H = 340, L = 40, R = 16, T = 14, B = 38, w = W - L - R, h = H - T - B;
   const X = v => L + v * w, Y = v => T + (1 - v) * h;
   const bins = Array.from({ length: 10 }, () => []);
   D.rows.forEach(r => { const c = sure(r); if (c != null) bins[Math.min(9, Math.floor(c * 10))].push(r); });
   const most = Math.max(1, ...bins.map(b => b.length));
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Calibration chart: stated confidence against share right">`;
-  for (const v of [0, 0.25, 0.5, 0.75, 1]) {
-    s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/>`;
-    s += `<text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${v * 100}%</text>`;
-    s += `<text x="${X(v)}" y="${T + h + 16}" text-anchor="middle">${v * 100}%</text>`;
+  const pts = bins.map((b, k) => b.length ? { k, n: b.length, c: b.reduce((a, r) => a + sure(r), 0) / b.length,
+    acc: b.filter(r => first(r).correct).length / b.length } : null).filter(Boolean);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Reliability diagram: stated confidence against share right">
+    <defs><linearGradient id="gap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset="1" stop-color="#fff" stop-opacity=".03"/></linearGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter></defs>`;
+  for (let k = 0; k <= 4; k++) {
+    const v = k / 4;
+    s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(255,255,255,.07)"/>`;
+    s += `<text x="${L - 10}" y="${Y(v) + 4}" text-anchor="end">${k * 25}%</text><text x="${X(v)}" y="${T + h + 18}" text-anchor="middle">${k * 25}%</text>`;
   }
-  s += `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="var(--axis)" stroke-width="1.5" stroke-dasharray="5 5"/>`;
-  s += `<text x="${X(0.3)}" y="${Y(0.3) - 8}" transform="rotate(-35 ${X(0.3)} ${Y(0.3) - 8})">honest</text>`;
-  bins.forEach((b, k) => {
-    if (!b.length) return;
-    const c = b.reduce((a, r) => a + sure(r), 0) / b.length, acc = b.filter(r => first(r).correct).length / b.length;
-    const tip = `Said ${k * 10}-${k * 10 + 10}% sure: ${b.length} answers\nwas right ${pct(acc)} of the time`;
-    if (Math.abs(c - acc) > 0.01)
-      s += `<line x1="${X(c)}" x2="${X(c)}" y1="${Y(c)}" y2="${Y(acc)}" stroke="${acc < c ? "var(--bad)" : "var(--good)"}" stroke-width="3" stroke-linecap="round"/>`;
-    s += `<circle cx="${X(c)}" cy="${Y(acc)}" r="${5 + 11 * Math.sqrt(b.length / most)}" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>`;
-    s += `<circle cx="${X(c)}" cy="${Y(acc)}" r="20" fill="transparent" data-tip="${esc(tip)}"/>`;
-  });
-  s += `<text class="title" x="${L + w / 2}" y="${H - 6}" text-anchor="middle">how sure it said it was</text>`;
-  s += `<text class="title" transform="rotate(-90)" x="${-(T + h / 2)}" y="14" text-anchor="middle">how often it was right</text></svg>`;
-  $("#calib").innerHTML = D.rows.some(r => sure(r) != null) ? s : '<div class="empty">No confidences yet.</div>';
+  if (pts.length) {
+    const poly = pts.map(p => `${X(p.c)},${Y(p.acc)}`).join(" "), diag = pts.slice().reverse().map(p => `${X(p.c)},${Y(p.c)}`).join(" ");
+    s += `<polygon points="${poly} ${diag}" fill="url(#gap)"/>`;
+    s += `<polyline points="${poly}" fill="none" stroke="#fff" stroke-width="5" opacity=".35" filter="url(#soft)"/>`;
+    s += `<polyline points="${poly}" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+  }
+  s += `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="rgba(255,255,255,.35)" stroke-width="1.5" stroke-dasharray="4 6" stroke-linecap="round"/>`;
+  s += `<text x="${X(0.12)}" y="${Y(0.12) - 9}" transform="rotate(-${Math.atan(h / w) * 180 / Math.PI} ${X(0.12)} ${Y(0.12) - 9})" class="t">honest</text>`;
+  for (const p of pts) {
+    const tip = `Said ${p.k * 10}–${p.k * 10 + 10}% sure: ${p.n} answers\nwas right ${pct(p.acc)} of the time`;
+    s += `<circle cx="${X(p.c)}" cy="${Y(p.acc)}" r="${4 + 9 * Math.sqrt(p.n / most)}" fill="rgba(255,255,255,.14)" stroke="rgba(255,255,255,.55)" stroke-width="1"/>`;
+    s += `<circle cx="${X(p.c)}" cy="${Y(p.acc)}" r="3.5" fill="#fff"/>`;
+    s += `<circle cx="${X(p.c)}" cy="${Y(p.acc)}" r="18" fill="transparent" data-tip="${esc(tip)}"/>`;
+  }
+  s += `<text class="t" x="${L + w / 2}" y="${H - 2}" text-anchor="middle">said it was sure</text>`;
+  s += `<text class="t" transform="rotate(-90)" x="${-(T + h / 2)}" y="8" text-anchor="middle">was right</text></svg>`;
+  $("#calib").innerHTML = pts.length ? s : '<div class="empty">No confidences yet.</div>';
 }
 
 // analyze.py slice names -> [section, plain words]
@@ -267,7 +398,7 @@ const gapText = (sure, right) => {
 function types(A) {
   const rows = Object.entries(A.slices).map(([name, m]) => [...sliceLabel(name), m])
     .sort((a, b) => SECTIONS.indexOf(a[0]) - SECTIONS.indexOf(b[0]) || (a[0] === "Level" ? parseInt(a[1].slice(6)) - parseInt(b[1].slice(6)) : 0));
-  let s = `<table class="tbl"><thead><tr><th>Group</th><th>Answers</th><th>right · sure</th><th>Right</th><th>Says sure</th><th>Gap</th><th>Wrong but ≥ 90% sure</th><th>Brier</th></tr></thead><tbody>`;
+  let s = `<table class="tbl"><thead><tr><th>Group</th><th>Answers</th><th>Right · sure</th><th>Right</th><th>Says sure</th><th>Gap</th><th>Wrong ≥ 90% sure</th><th>Brier</th></tr></thead><tbody>`;
   let section = "";
   for (const [sec, label, m] of rows) {
     if (sec !== section) { section = sec; if (sec !== "Overall") s += `<tr class="sec"><td colspan="8">${esc(sec)}</td></tr>`; }
@@ -277,44 +408,43 @@ function types(A) {
       <td>${pct(m.accuracy)}</td><td>${pct(m.mean_confidence)}</td><td>${gapText(m.mean_confidence, m.accuracy)}</td>
       <td class="${m.wrong_but_90_sure >= 0.1 ? "over-t" : ""}">${pct(m.wrong_but_90_sure)}</td><td>${m.brier.toFixed(3)}</td></tr>`;
   }
-  s += "</tbody></table>";
-  const [cname, c] = Object.entries(A.constants)[0], model = A.slices.all.brier;
-  s += `<p class="verdict">Baseline: giving every answer the same ${pct(c.accuracy)} confidence scores Brier <b>${c.brier.toFixed(3)}</b>.
-    This model: <b>${model.toFixed(3)}</b> → ${model <= c.brier ? '<span class="ok-t">✓ better than the baseline</span>' : '<span class="over-t">✗ worse than the baseline</span>'} (lower is better).</p>`;
-  $("#types").innerHTML = s;
+  $("#types").innerHTML = s + "</tbody></table>";
+  const [, c] = Object.entries(A.constants)[0], model = A.slices.all.brier;
+  $("#verdict").innerHTML = `A flat ${pct(c.accuracy)} on every answer scores Brier <b>${c.brier.toFixed(3)}</b>.<br>
+    This model scores <b>${model.toFixed(3)}</b>: ${model <= c.brier ? "<b>beats the baseline</b>" : "worse than the baseline"} (lower is better).`;
 }
 
 function hist(A) {
   const entries = Object.entries(A.histogram), most = Math.max(1, ...entries.map(e => e[1]));
-  const W = 400, H = 170, L = 8, R = 8, T = 18, B = 30, w = W - L - R, h = H - T - B, slot = w / entries.length, bw = slot * 0.7;
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="How many first answers gave each confidence">`;
-  s += `<line x1="${L}" x2="${W - R}" y1="${T + h}" y2="${T + h}" stroke="var(--axis)"/>`;
+  const W = 320, H = 200, L = 4, R = 4, T = 20, B = 24, w = W - L - R, h = H - T - B, slot = w / entries.length, bw = Math.min(10, slot * 0.5);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="How many first answers gave each confidence">
+    <defs><linearGradient id="hb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity=".25"/></linearGradient></defs>`;
   entries.forEach(([band, n], j) => {
-    const x = L + slot * j + (slot - bw) / 2, bh = n ? Math.max(n / most * h, 4) : 0, y = T + h - bh;
-    const label = band === "missing" ? "none" : Math.round(parseFloat(band) * 100);
-    if (n) s += `<path d="M${x},${T + h} V${y + 4} q0,-4 4,-4 h${bw - 8} q4,0 4,4 V${T + h} Z" fill="${band === "missing" ? "var(--axis)" : "var(--accent)"}"/>
-      <text x="${x + bw / 2}" y="${y - 4}" text-anchor="middle">${n}</text>`;
-    s += `<rect x="${L + slot * j}" y="${T}" width="${slot}" height="${h}" fill="transparent" data-tip="${esc(band === "missing" ? `no confidence given: ${n}` : `said ${band.replace("-", "–")} sure: ${n} answers`)}"/>`;
-    s += `<text x="${x + bw / 2}" y="${T + h + 14}" text-anchor="middle">${label}</text>`;
+    const x = L + slot * j + (slot - bw) / 2, bh = n ? Math.max(n / most * h, bw) : 0, y = T + h - bh, miss = band === "missing";
+    const label = miss ? "–" : Math.round(parseFloat(band) * 100);
+    s += `<rect x="${x}" y="${T}" width="${bw}" height="${h}" rx="${bw / 2}" fill="rgba(255,255,255,.05)"/>`;
+    if (n) s += `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="${bw / 2}" fill="${miss ? "rgba(255,255,255,.3)" : "url(#hb)"}"/>
+      <text x="${x + bw / 2}" y="${y - 7}" text-anchor="middle" class="${n === most ? "v" : ""}">${n}</text>`;
+    s += `<rect x="${L + slot * j}" y="${T}" width="${slot}" height="${h}" fill="transparent" data-tip="${esc(miss ? `No confidence given: ${n}` : `Said ${band.replace("-", "–")} sure: ${n} answers`)}"/>`;
+    s += `<text x="${x + bw / 2}" y="${T + h + 16}" text-anchor="middle">${label}</text>`;
   });
-  s += `<text class="title" x="${L + w / 2}" y="${H - 2}" text-anchor="middle">confidence band (%, start of band)</text></svg>`;
-  $("#hist").innerHTML = s;
+  $("#hist").innerHTML = s + "</svg>";
 }
 
 function again(A) {
   if (!A.policies) { $("#again").innerHTML = '<div class="empty">This run has no think-again tries.</div>'; return; }
   const P = A.policies, base = P["0.0"];
-  let s = `<p class="sub">One answer only: ${pct(base.accuracy)} right, ${Math.round(base.tokens)} tokens per question.</p>
-    <table class="tbl"><thead><tr><th>Re-ask below</th><th>Re-asked</th><th>…already right</th><th>Right after</th><th>Tokens</th><th>Random, same count</th></tr></thead><tbody>`;
+  let s = `<table class="tbl"><thead><tr><th>Re-ask below</th><th>Re-asked</th><th>Right after</th><th>Tokens</th><th>vs random</th></tr></thead><tbody>
+    <tr><td>Never</td><td>0%</td><td>${(base.accuracy * 100).toFixed(1)}%</td><td>${Math.round(base.tokens)}</td><td>–</td></tr>`;
   for (const [t, m] of Object.entries(P)) {
     if (t === "0.0") continue;
     const d = Math.round((m.accuracy - m.random_same_count_accuracy) * 1000) / 10;
-    const vs = d > 0.2 ? `<span class="ok-t">✓ +${d}</span>` : d < -0.2 ? `<span class="over-t">✗ ${d}</span>` : `<span class="ok-t">= </span>`;
-    s += `<tr data-tip="${esc(`threshold ${t}: re-asks ${pct(m.reasked)} of questions; ${m.reasked_already_right == null ? "" : pct(m.reasked_already_right) + " of those were already right"}\nrandom re-ask of the same number: ${pct(m.random_same_count_accuracy)} right, ${Math.round(m.random_same_count_tokens)} tokens`)}">
-      <td>${t === "1.01" ? "always" : pct(Number(t))}</td><td>${pct(m.reasked)}</td><td>${pct(m.reasked_already_right)}</td>
-      <td>${(m.accuracy * 100).toFixed(1)}%</td><td>${Math.round(m.tokens)}</td><td>${(m.random_same_count_accuracy * 100).toFixed(1)}% ${vs}</td></tr>`;
+    const vs = d > 0.2 ? `<span class="over-t">+${d}</span>` : d < -0.2 ? `<span class="under-t">${d}</span>` : `<span class="ok-t">=</span>`;
+    s += `<tr data-tip="${esc(`Threshold ${t}: re-asks ${pct(m.reasked)} of questions; ${m.reasked_already_right == null ? "" : pct(m.reasked_already_right) + " of those were already right"}\nrandom re-ask of the same number: ${pct(m.random_same_count_accuracy)} right, ${Math.round(m.random_same_count_tokens)} tokens`)}">
+      <td>${t === "1.01" ? "Always" : pct(Number(t))}</td><td>${pct(m.reasked)}</td>
+      <td>${(m.accuracy * 100).toFixed(1)}%</td><td>${Math.round(m.tokens)}</td><td>${vs}</td></tr>`;
   }
-  $("#again").innerHTML = s + `</tbody></table><p class="hint" style="margin-top:8px">✓ / ✗ = points better / worse than re-asking at random. "…already right" = wasted re-asks.</p>`;
+  $("#again").innerHTML = s + `</tbody></table><p class="note">Points better (+) or worse (−) than re-asking the same number of questions at random. Hover a row for wasted re-asks.</p>`;
 }
 
 async function analysisPanels() {
@@ -329,18 +459,18 @@ async function analysisPanels() {
 async function runPicker() {
   let names = [];
   try { names = await (await fetch("runs.json", { cache: "no-store" })).json(); } catch (e) {}
-  $("#run").innerHTML = names.map(n => `<option value="${esc(n)}" ${n === (RUN || names[0]) ? "selected" : ""}>${esc(n)}</option>`).join("");
-  $("#run").hidden = names.length < 2;
+  const cur = RUN || names[0];
+  $("#runs").innerHTML = names.map(n => `<a href="?run=${encodeURIComponent(n)}" ${n === cur ? 'aria-current="page"' : ""} title="${esc(n)}">${esc(n)}</a>`).join("");
 }
-$("#run").addEventListener("change", e => { location.search = "?run=" + encodeURIComponent(e.target.value); });
 
 function header() {
-  $("#title").textContent = `calibrated4b · ${D.name}`;
-  $("#model").textContent = `${D.model} · ${D.seeds.length} seed(s) · ${D.k} think-again tries per question`;
-  $("#status").textContent = D.running ? "LIVE" : "FINISHED";
-  $("#status").className = "badge" + (D.running ? " live" : "");
+  $("#title").textContent = D.name;
+  $("#model").textContent = `model ${D.model} · ${D.seeds.length} seed(s) · k = ${D.k}`;
+  $("#who").textContent = `${D.total} answers · ${D.seeds.length} seed(s) · ${D.k} think-again tries per question`;
+  $("#status").textContent = D.running ? "Live" : "Finished";
+  $("#status").className = "pill" + (D.running ? " live" : "");
   $("#bar").style.width = pct(D.total ? D.rows.length / D.total : 0);
-  $("#eta").textContent = `${D.rows.length}/${D.total} answered`;
+  $("#eta").textContent = `${D.rows.length} / ${D.total}`;
 }
 
 function options() {
@@ -357,19 +487,19 @@ async function openDetail(i) {
   const r = D.rows[i];
   let samples = r.samples;
   try { samples = await (await fetch(q(`reply.json?i=${i}`), { cache: "no-store" })).json(); } catch (e) {}
-  const mark = ok => `<span class="mark ${ok ? "ok" : "no"}">${ok ? "✓ right" : "✗ wrong"}</span>`;
+  const mark = ok => `<span class="mark ${ok ? "ok" : "no"}">${ok ? "Right" : "Wrong"}</span>`;
   $("#d-body").innerHTML = `
     <h3 id="d-title">Question ${i + 1} · ${esc(r.kind)} · ${levelName(r.difficulty)} · seed ${r.seed}</h3>
-    <div class="sub">expected answer: <b>${esc(r.gold)}</b></div>
+    <div class="gold">Expected answer: <b>${esc(r.gold)}</b></div>
     <div class="q">${esc(r.question)}</div>
     ${samples.map((s, j) => `
-      <div class="answer"><div class="head"><b>${j === 0 ? "First answer" : "Think-again try " + j}</b>
+      <div class="answer"><div class="head"><b>${j === 0 ? "First answer" : "Think-again " + j}</b>
         ${mark(s.correct)} <span>said <b>${esc(s.answer)}</b></span>
-        <span class="sub">${s.confidence == null ? "no confidence given" : pct(s.confidence) + " sure"} · ${s.tokens} tokens</span></div>
-        ${s.response ? `<details ${j === 0 ? "open" : ""}><summary>full reply</summary><pre>${esc(s.response)}</pre></details>` : ""}
+        <span>${s.confidence == null ? "no confidence" : pct(s.confidence) + " sure"} · ${s.tokens} tokens</span></div>
+        ${s.response ? `<details ${j === 0 ? "open" : ""}><summary>Full reply</summary><pre>${esc(s.response)}</pre></details>` : ""}
       </div>`).join("")}
     ${D.k ? `<div class="answer"><div class="head"><b>Think-again vote</b> ${mark(r.vote.correct)}
-      <span>picked <b>${esc(r.vote.answer)}</b></span><span class="sub">${pct(r.vote.share)} of the confidence-weighted vote</span></div></div>` : ""}`;
+      <span>picked <b>${esc(r.vote.answer)}</b></span><span>${pct(r.vote.share)} of the weighted vote</span></div></div>` : ""}`;
   $("#detail").classList.add("open");
   $("#close").focus();
 }
@@ -381,12 +511,12 @@ async function poll() {
     if (d.done < D.rows.length + d.rows.length) { D = { rows: [] }; shown = -1; return poll(); }  // a new run restarted the files
     const firstLoad = D.total == null;
     D = { ...d, rows: D.rows.concat(d.rows) };
-    header(); cards(); calib(); options();
+    header(); cards(); ring(); calib(); options();
     drawWall(firstLoad || !plain() || !D.running);  // full redraw at the end: hidden tabs can freeze the pop-in
     analysisPanels();
   } catch (e) {
-    $("#status").textContent = "OFFLINE"; $("#status").className = "badge";
-    $("#eta").textContent = "dashboard server stopped: reopen with python dashboard.py runs";
+    $("#status").textContent = "Offline"; $("#status").className = "pill";
+    $("#eta").textContent = "server stopped: python dashboard.py runs";
     return;
   }
   if (D.running) setTimeout(poll, 1500);
@@ -413,7 +543,7 @@ document.addEventListener("mousemove", e => {
   let text = t.dataset.tip;
   if (!text) {
     const r = D.rows[Number(t.dataset.i)], s = first(r);
-    text = `Q${Number(t.dataset.i) + 1} · ${r.kind} · ${levelName(r.difficulty)}\nexpected: ${r.gold}\nsaid: ${s.answer}\n${s.confidence == null ? "no confidence" : pct(s.confidence) + " sure"} · ${s.correct ? "right" : "wrong"}`;
+    text = `Question ${Number(t.dataset.i) + 1} · ${r.kind} · ${levelName(r.difficulty)}\nexpected: ${r.gold}\nsaid: ${s.answer}\n${s.confidence == null ? "no confidence" : pct(s.confidence) + " sure"} · ${s.correct ? "right" : "wrong"}`;
   }
   tip.textContent = text;
   tip.style.display = "block";
