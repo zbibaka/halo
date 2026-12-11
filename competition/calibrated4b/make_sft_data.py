@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from evaluate import build_client, sample_item
 from generator import make_items
-from scorer import SYSTEM_PROMPT, is_correct, is_well_formed, with_confidence
+from scorer import _CONF, SYSTEM_PROMPT, is_correct, is_well_formed, with_confidence
 
 
 def build_row(item, samples, rng, keep):
@@ -37,7 +37,8 @@ def build_row(item, samples, rng, keep):
         usable = [s for s, ok in formed if ok] or [s for s, _ in formed]
     if not usable:
         return None
-    reply = with_confidence(rng.choice(usable)["response"], target)
+    reply = rng.choice(usable)["response"]
+    reply = with_confidence(reply[:_CONF.search(reply).end()], target)  # end at the first confidence: models repeat it
     return {  # content before role, as in ultrachat: Halo refuses to mix the two key orders in one run
         "messages": [{"content": SYSTEM_PROMPT, "role": "system"},
                      {"content": item["question"], "role": "user"},
@@ -100,6 +101,7 @@ def main():
     rng = random.Random(a.item_seed)
     rows = [build_row(item, samples, rng, a.keep) for item, samples in pairs]
     kept = [row for row in rows if row is not None]
+    qualified = len(kept)
     full = [row for row in kept if row["confidence_target"] == 1.0]
     rest = [row for row in kept if row["confidence_target"] < 1.0]
     cap = int(a.max_full_share / (1 - a.max_full_share) * len(rest)) if a.max_full_share < 1 else len(full)
@@ -111,7 +113,8 @@ def main():
     targets = [row["confidence_target"] for row in kept]
     tokens = [s["tokens"] for _, samples in pairs for s in samples]
     print(f"wrote {len(kept)} rows to {a.out} (keep={a.keep}): {overlap} dropped as eval overlap, "
-          f"{len(rows) - len(kept)} with no qualifying sample; mean target {sum(targets) / max(1, len(targets)):.3f}")
+          f"{len(rows) - qualified} with no qualifying sample, {qualified - len(kept)} target-1.0 rows cut by "
+          f"--max_full_share; mean target {sum(targets) / max(1, len(targets)):.3f}")
     # Check this on a small --n first: replies cut off at --max_tokens grade wrong and drag the targets down.
     print(f"replies: mean {sum(tokens) / max(1, len(tokens)):.0f} tokens, longest {max(tokens, default=0)}, "
           f"{sum(t >= a.max_tokens for t in tokens)} of {len(tokens)} reached --max_tokens {a.max_tokens}")

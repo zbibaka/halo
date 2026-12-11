@@ -107,7 +107,7 @@ def vllm_job(api, a, name, files, model, runs, code_dir, lora=None):
               f" ; {up} || {{ tail -50 /tmp/vllm.log; exit 1; }} ; {runs} ; pkill -f 'vllm serve' || true")
     out = Volume(type="bucket", source=b, mount_path="/outputs")
     code = Volume(type="bucket", source=b, mount_path="/code", path=code_dir, read_only=True)
-    submit(api, a.go, name=name, image=VLLM, flavor="h200", timeout=a.timeout, volumes=[out, code],
+    submit(api, a.go, name=name, image=a.vllm_image, flavor="h200", timeout=a.timeout, volumes=[out, code],
            command=["bash", "-lc", script])
 
 
@@ -162,6 +162,8 @@ def main():
     p.add_argument("--merge_from", default="sft-adapter", help="merge: LoRA folder in the bucket")
     p.add_argument("--merge_to", default="sft-merged", help="merge: output folder in the bucket")
     p.add_argument("--sets", nargs="+", default=[], help="eval: name=items.jsonl, one per test set")
+    p.add_argument("--vllm_image", default=VLLM, help="eval/sample: image with vLLM (vllm/vllm-openai:latest when "
+                   "the Halo image cannot be pulled: public.ecr.aws answered 'Data limit exceeded' on 2026-12-11)")
     p.add_argument("--eval_model", default="sft-merged", help="eval/sample: model folder in the bucket to serve")
     p.add_argument("--eval_adapter", default="grpo-calib/checkpoint-116", help="eval: LoRA in bucket")
     p.add_argument("--lora_rank", type=int, default=32, help="eval: lora_r of grpo_calib.yaml")
