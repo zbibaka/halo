@@ -1,0 +1,69 @@
+# GRPO on top of the SFT model: reward = right (0/1) + calibration 1 - (confidence - right)^2 (calibration_env.py).
+# The policy is the SFT LoRA folded into the base (/outputs/sft-merged); a fresh LoRA is trained on it.
+# Prompts: make_grpo_items.py (950 hard questions, 200 with conflicting facts, none from the test sets).
+# Launch: hf_jobs.py grpo (a vLLM rollout server job and this trainer job in one HF Jobs network group).
+
+# --- Model ---
+model_name_or_path: /outputs/sft-merged
+attn_implementation: flash_attention_2
+
+# --- Environment ---
+environment_type: calibrated_qa
+max_turns: 1
+rewards:
+  - source: environment      # objective (right or not) plus the env's calibration shaping term
+
+# --- Rollouts ---
+rollout_actor_budget: 64
+rollout_server_url: "http://vllm:8000"   # overridden by hf_jobs.py with the network-group alias
+rollout_connection_timeout: 900.0        # the server job may still be loading when the trainer starts
+rollout_temperature: 1.0                 # varied replies per group, and logprobs need no temperature rescale
+rollout_max_tokens: 2048
+
+# --- Dataset ---
+dataset:
+- /code/data/grpo_items.jsonl
+prompt_field: question
+answer_field: answer
+test_size: 0.02
+
+# --- GRPO ---
+num_generations: 8          # 8 replies per question; a group whose replies all score alike teaches nothing
+beta: 0.01                  # KL leash to the SFT model
+num_iterations: 1
+epsilon: 0.2
+scale_rewards: batch
+drop_degenerate_groups: true
+
+# --- Training: 64 replies (8 questions) per step, 1 epoch ~ 115 steps ---
+per_device_train_batch_size: 8
+per_device_eval_batch_size: 8
+gradient_accumulation_steps: 8
+num_train_epochs: 1.0
+learning_rate: 2.0e-05
+lr_scheduler_type: cosine
+warmup_steps: 10
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+
+# --- LoRA ---
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+
+# --- Output ---
+output_dir: /outputs/grpo-calib
+eval_strategy: "no"
+save_strategy: steps
+save_steps: 20
+save_total_limit: 3
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+log_completions: true
+save_completions: true
+num_completions_to_print: 2
