@@ -140,12 +140,20 @@ def sft(api, a):
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "data").mkdir()
             shutil.copy(HERE / "sft_cal.yaml", tmp)
+            shutil.copy(HERE / "sft_trl.py", tmp)
             shutil.copy(a.items, Path(tmp, "data", "sft_cal.jsonl"))
             api.sync_bucket(tmp, f"hf://buckets/{b}/code-sft", delete=True)
     out = Volume(type="bucket", source=b, mount_path="/outputs")
     code = Volume(type="bucket", source=b, mount_path="/code", path="code-sft", read_only=True)
-    submit(api, a.go, name="calib-sft-cal", image=HALO, flavor="h200", timeout=a.timeout, volumes=[out, code],
-           command=["bash", "-lc", "cd /workspace && python scripts/training/sft.py /code/sft_cal.yaml"])
+    if a.trl:  # same settings without the Halo image: TRL in the vLLM image (torch + transformers already there)
+        image, script = a.vllm_image, ("(python3 -m pip install -q trl peft datasets || uv pip install --system trl peft"
+                                       " datasets) && python3 /code/sft_trl.py --model /outputs/grpo1-merged"
+                                       " --data /code/data/sft_cal.jsonl --out /tmp/sft-cal"
+                                       " && mkdir -p /outputs/sft-cal && cp -r /tmp/sft-cal/final /outputs/sft-cal/")
+    else:
+        image, script = HALO, "cd /workspace && python scripts/training/sft.py /code/sft_cal.yaml"
+    submit(api, a.go, name="calib-sft-cal", image=image, flavor="h200", timeout=a.timeout, volumes=[out, code],
+           command=["bash", "-lc", script])
 
 
 def status(api, a):
@@ -162,6 +170,7 @@ def main():
     p.add_argument("--merge_from", default="sft-adapter", help="merge: LoRA folder in the bucket")
     p.add_argument("--merge_to", default="sft-merged", help="merge: output folder in the bucket")
     p.add_argument("--sets", nargs="+", default=[], help="eval: name=items.jsonl, one per test set")
+    p.add_argument("--trl", action="store_true", help="sft: train with sft_trl.py in --vllm_image, not Halo")
     p.add_argument("--vllm_image", default=VLLM, help="eval/sample: image with vLLM (vllm/vllm-openai:latest when "
                    "the Halo image cannot be pulled: public.ecr.aws answered 'Data limit exceeded' on 2026-12-11)")
     p.add_argument("--eval_model", default="sft-merged", help="eval/sample: model folder in the bucket to serve")
