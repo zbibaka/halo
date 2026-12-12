@@ -11,6 +11,8 @@ your own words; everything else is filled from the final eval (results/calv4m-*,
 
 # Qwen3-4B Calibrated: a 4B model that knows when it's wrong
 
+> Made for the **White Circle Halo Competition** (post-training track `ft-hf`), trained with [Halo](https://github.com/whitecircle/halo).
+
 ✍️ *One or two sentences in your words: why a model that says how sure it is matters to you.*
 
 This model is [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507), post-trained to end every

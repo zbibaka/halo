@@ -14,6 +14,8 @@ size_categories:
 
 # Calibration SFT data for qwen3-4b-calibrated
 
+> Made for the **White Circle Halo Competition** (post-training track `ft-hf`), trained with [Halo](https://github.com/whitecircle/halo).
+
 The 2,463 chat examples used to train
 [zbibaka/qwen3-4b-calibrated](https://huggingface.co/zbibaka/qwen3-4b-calibrated) (final calibration SFT step,
 Halo recipe `sft_cal.yaml`). Each reply ends with `Answer: …` and `Confidence: …`, where the confidence is an honest
