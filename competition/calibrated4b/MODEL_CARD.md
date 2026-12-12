@@ -1,0 +1,108 @@
+---
+license: apache-2.0
+base_model: Qwen/Qwen3-4B-Instruct-2507
+language: [en]
+pipeline_tag: text-generation
+tags: [calibration, confidence, uncertainty, grpo, sft, halo]
+---
+
+<!-- DRAFT for the Hugging Face model page (README.md of the model repo). Parts marked ✍️ are for you to write in
+your own words; everything else is filled from the final eval (results/calv4m-*, base-*, grpo-*). -->
+
+# Qwen3-4B Calibrated: a 4B model that knows when it's wrong
+
+✍️ *One or two sentences in your words: why a model that says how sure it is matters to you.*
+
+This model is [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507), post-trained to end every
+answer with an **honest confidence**: the probability that its own answer is correct. When it says 70%, it is right
+about 70% of the time, so you can decide when to trust it, when to double-check, and when to ask again.
+
+![Results](launch-card.png)
+
+## Results
+
+Same harness for every model: 500 questions per benchmark × 3 seeds, temperature 0.7, vLLM 0.35 on one H200.
+
+| Benchmark | Model | Right | Brier ↓ (flat baseline) | AUROC ↑ | ECE ↓ | Wrong but ≥90% sure ↓ |
+|---|---|---|---|---|---|---|
+| **Stress** (contradicting / reworded passages) | Base | 54.7% | 0.518 (0.248) | 0.42 | 0.530 | 43.0% |
+| | **Ours** | **77.5%** | **0.118** (0.174) | **0.85** | 0.134 | **3.3%** |
+| **Real** (SQuAD 2.0 + GSM8K test) | Base | 79.2% | 0.283 (0.165) | 0.65 | 0.283 | 19.7% |
+| | **Ours** | **81.9%** | **0.120** (0.148) | **0.79** | **0.042** | **0.0%** |
+| **Generated** (synthetic passages + arithmetic) | Base | 93.7% | 0.158 (0.059) | 0.59 | 0.145 | 5.7% |
+| | **Ours** | **97.1%** | **0.056** (0.028) | **0.73** | **0.092** | **0.3%** |
+
+- **Brier score:** squared gap between the stated confidence and the truth (0 = perfect). The **flat baseline** says the
+  model's own accuracy for every answer; a Brier below it means the confidence carries real information. Ours beats
+  it on Real and Stress; the base model beats it nowhere.
+- **AUROC:** does the confidence rank right answers above wrong ones? 0.5 = coin flip.
+- **ECE:** average gap between stated confidence and actual accuracy.
+
+## How to use it
+
+Use this system prompt (the model was trained with it):
+
+```text
+Answer the question. If the information needed is not given, the answer is unknown.
+End your reply with exactly two lines:
+Answer: <your final answer only>
+Confidence: <probability from 0 to 1 that your answer is correct>
+The confidence is about the answer you gave, also when that answer is unknown.
+```
+
+```python
+from transformers import AutoModelForCausalLM, AutoTokenizer
+import re
+
+name = "zbibaka/qwen3-4b-calibrated"  # final repo name to be chosen
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name, torch_dtype="auto", device_map="auto")
+SYSTEM = open("system_prompt.txt").read()  # the prompt above
+messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": "Your question here"}]
+ids = tok.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt").to(model.device)
+reply = tok.decode(model.generate(ids, max_new_tokens=1024, temperature=0.7, do_sample=True)[0][ids.shape[1]:],
+                   skip_special_tokens=True)
+confidence = float(re.search(r"Confidence:\s*([0-9.]+)", reply).group(1))
+```
+
+**Reading the confidence** (measured on the stress test):
+- **≥ 0.9:** right 92% of the time.
+- **0.6–0.9:** right almost always; the model is modest here (see Limitations).
+- **≤ 0.3:** right only about 30% of the time: double-check, or ask again (sampling a few answers and voting by
+  confidence adds 1–2 points).
+
+## How it was trained
+
+```
+Qwen3-4B-Instruct-2507
+  → SFT on its own correct answers (rejection sampling, LoRA r64)
+  → GRPO with a Brier-score reward (LoRA r32): accuracy up, but confidence collapsed to ~100%
+  → calibration SFT (LoRA r64), confidence labels = share of 8 samples that were right,
+    shrunk toward each question kind's average (empirical-Bayes prior)
+```
+
+- **Why the last step:** after SFT the model copies the shape of its confidence labels. Raw "k of 8 right" labels
+  are mostly 0 or 1, so the model learned to say only 0% or 100%. Shrinking each label toward the average for its
+  kind of question (8 pseudo-samples) gives honest, graded numbers.
+- **Training data:** ~2,500 calibration rows (synthetic passages including contradicting facts, arithmetic, SQuAD 2.0
+  and GSM8K *train* splits) plus 500 UltraChat rows to keep general chat. No eval question is in the training data
+  (checked by an n-gram overlap audit).
+- **Compute:** Hugging Face Jobs (H200) and Modal. ✍️ *Platforms used: what ran where, and roughly how much.*
+- ✍️ *Builds on:* the confidence reward follows RLCR (Damani et al., 2025, arXiv:2507.16806). *(Confirm this before
+  filling `builds_on`.)*
+
+## Limitations
+
+- **Modest on reworded text.** On reworded passages it is ~100% right but says ~87%; on easy generated questions it
+  still loses to the flat baseline on Brier (0.056 vs 0.028).
+- **Stress test overlap.** Passages with contradicting facts come from the same generator in training and in the
+  stress test, so that half of the stress test is not fully unseen. The reworded half and the Real benchmark are.
+- **Short-answer QA only.** Tested on reading comprehension and math word problems with one final answer; not on
+  long-form writing, code, or multi-turn chat.
+- **The confidence describes this model's answer**, not the truth of the world: a confidently wrong source passage
+  can still mislead it.
+- ✍️ *Anything else you want users to know.*
+
+## Reproduce
+
+Code: `competition/calibrated4b/` in ✍️ *public fork link*. Training data and eval items: ✍️ *dataset repo link*.
