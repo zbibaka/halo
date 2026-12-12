@@ -83,6 +83,8 @@ def main():
                    help="apply --max_full_share only within these kinds/stress groups (e.g. arith gsm8k); default all")
     p.add_argument("--prior", type=float, default=0,
                    help="shrink each target toward the mean share, as if this many extra samples (e.g. 8); 0 = off")
+    p.add_argument("--prior_by_group", action="store_true",
+                   help="with --prior: shrink toward each kind/stress group's own mean instead of the overall mean")
     p.add_argument("--from_samples", help="a saved .samples.jsonl to rebuild rows from, instead of sampling")
     p.add_argument("--n", type=int, default=4000)
     p.add_argument("--item_seed", type=int, default=1000, help="training seeds are 1000+, eval seeds 0-99")
@@ -120,9 +122,15 @@ def main():
         rng.shuffle(kept)
     if a.prior:  # 0/8 is a noisy estimate, not a true 0%: pull each share toward the mean (empirical-Bayes shrinkage)
         m = sum(row["confidence_target"] for row in kept) / len(kept)
+        by_group = {}  # --prior_by_group: each kind (or stress group) pulls toward its own mean (hierarchical prior)
+        for row in kept:
+            by_group.setdefault(group(row), []).append(row["confidence_target"])
+        means = {g: sum(v) / len(v) if a.prior_by_group else m for g, v in by_group.items()}
+        if a.prior_by_group:
+            print("group means:", {g: round(v, 3) for g, v in sorted(means.items())})
         for row in kept:
             share = row["share_correct"] = row["confidence_target"]
-            row["confidence_target"] = (a.samples * share + a.prior * m) / (a.samples + a.prior)
+            row["confidence_target"] = (a.samples * share + a.prior * means[group(row)]) / (a.samples + a.prior)
             reply = row["messages"][2]
             reply["content"] = with_confidence(reply["content"], row["confidence_target"])
         print(f"--prior {a.prior}: mean share {m:.3f}, so 0/{a.samples} -> {a.prior * m / (a.samples + a.prior):.2f} "
