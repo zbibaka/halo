@@ -1,6 +1,7 @@
-# Round-2 calibration SFT: the GRPO model (merged) on its own replies, labelled with its 8-sample share right and
-# balanced so 1.0 is at most ~40% of rows (make_sft_data.py --keep calibrate --max_full_share 0.4). HF Jobs: hf_jobs.py sft
-# Launch (Halo image, one GPU, from /workspace): python scripts/training/sft.py /code/sft_cal.yaml
+# Final calibration SFT (v4): the GRPO model (merged) on its own replies, each labelled with its 8-sample share right,
+# shrunk toward its question kind's mean (make_sft_data.py --keep calibrate --max_full_share 0.4 --cap_groups arith gsm8k
+# --prior 8 --prior_by_group). HF Jobs: hf_jobs.py sft --items <rows> ; launch (Halo image, one GPU, from /workspace):
+# python scripts/training/sft.py /code/sft_cal.yaml
 
 # --- Model ---
 model_name_or_path: /outputs/grpo1-merged
@@ -42,7 +43,7 @@ warmup_steps: 16
 max_length: 4096
 
 # --- Output ---
-output_dir: /outputs/sft-cal
+output_dir: /outputs/sft-cal-v4-halo
 eval_strategy: epoch
 save_strategy: epoch
 save_total_limit: 2
