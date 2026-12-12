@@ -26,11 +26,11 @@ Same harness for every model: 500 questions per benchmark × 3 seeds, temperatur
 | Benchmark | Model | Right | Brier ↓ (flat baseline) | AUROC ↑ | ECE ↓ | Wrong but ≥90% sure ↓ |
 |---|---|---|---|---|---|---|
 | **Stress** (contradicting / reworded passages) | Base | 54.7% | 0.518 (0.248) | 0.42 | 0.530 | 43.0% |
-| | **Ours** | **77.5%** | **0.118** (0.174) | **0.85** | 0.134 | **3.3%** |
+| | **Ours** | **79.2%** | **0.113** (0.165) | **0.79** | 0.156 | **5.8%** |
 | **Real** (SQuAD 2.0 + GSM8K test) | Base | 79.2% | 0.283 (0.165) | 0.65 | 0.283 | 19.7% |
-| | **Ours** | **81.9%** | **0.120** (0.148) | **0.79** | **0.042** | **0.0%** |
+| | **Ours** | **82.4%** | **0.123** (0.145) | **0.78** | **0.049** | **0.0%** |
 | **Generated** (synthetic passages + arithmetic) | Base | 93.7% | 0.158 (0.059) | 0.59 | 0.145 | 5.7% |
-| | **Ours** | **97.1%** | **0.056** (0.028) | **0.73** | **0.092** | **0.3%** |
+| | **Ours** | **97.5%** | **0.040** (0.024) | **0.84** | **0.077** | **0.1%** |
 
 - **Brier score:** squared gap between the stated confidence and the truth (0 = perfect). The **flat baseline** says the
   model's own accuracy for every answer; a Brier below it means the confidence carries real information. Ours beats
@@ -66,10 +66,9 @@ confidence = float(re.search(r"Confidence:\s*([0-9.]+)", reply).group(1))
 ```
 
 **Reading the confidence** (measured on the stress test):
-- **≥ 0.9:** right 92% of the time.
-- **0.6–0.9:** right almost always; the model is modest here (see Limitations).
-- **≤ 0.3:** right only about 30% of the time: double-check, or ask again (sampling a few answers and voting by
-  confidence adds 1–2 points).
+- **≥ 0.9:** right 89% of the time.
+- **0.6–0.9:** right almost always (99%); the model is modest here (see Limitations).
+- **≤ 0.3:** right only about 16% of the time: double-check, or ask again.
 
 ## How it was trained
 
@@ -77,7 +76,7 @@ confidence = float(re.search(r"Confidence:\s*([0-9.]+)", reply).group(1))
 Qwen3-4B-Instruct-2507
   → SFT on its own correct answers (rejection sampling, LoRA r64)
   → GRPO with a Brier-score reward (LoRA r32): accuracy up, but confidence collapsed to ~100%
-  → calibration SFT (LoRA r64), confidence labels = share of 8 samples that were right,
+  → calibration SFT with Halo (sft_cal.yaml, LoRA r64), confidence labels = share of 8 samples that were right,
     shrunk toward each question kind's average (empirical-Bayes prior)
 ```
 
@@ -93,8 +92,9 @@ Qwen3-4B-Instruct-2507
 
 ## Limitations
 
-- **Modest on reworded text.** On reworded passages it is ~100% right but says ~87%; on easy generated questions it
-  still loses to the flat baseline on Brier (0.056 vs 0.028).
+- **Modest in the middle, a bit hopeful at the bottom.** When it says 60–90% it is right ~99% of the time; when it
+  says ~25% it is right ~16% of the time. On easy generated questions it still loses to the flat baseline on Brier
+  (0.040 vs 0.024).
 - **Stress test overlap.** Passages with contradicting facts come from the same generator in training and in the
   stress test, so that half of the stress test is not fully unseen. The reworded half and the Real benchmark are.
 - **Short-answer QA only.** Tested on reading comprehension and math word problems with one final answer; not on
