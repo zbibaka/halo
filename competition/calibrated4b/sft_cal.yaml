@@ -4,11 +4,12 @@
 # python scripts/training/sft.py /code/sft_cal.yaml
 
 # --- Model ---
-model_name_or_path: /outputs/grpo1-merged
+# The run used the same files from our HF Jobs bucket (/outputs/grpo1-merged, /code/data/sft_cal.jsonl).
+model_name_or_path: zbibaka/qwen3-4b-calibrated-grpo     # stage 2: base -> SFT -> GRPO, merged
 
 # --- Dataset ---
 dataset:
-- /code/data/sft_cal.jsonl
+- zbibaka/qwen3-4b-calibrated-sft@train                # the 2,463 calibration rows
 - HuggingFaceH4/ultrachat_200k@train_sft[:500]       # general chat, so its other skills hold
 conversation_field: messages
 assistant_message_template: "<|im_start|>assistant\n"

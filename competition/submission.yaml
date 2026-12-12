@@ -28,13 +28,13 @@ track: "ft-hf"
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: []
+partner_tracks: ["modal"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "Qwen3-4B that states an honest confidence with every answer: Halo SFT, GRPO, then shrunken-label SFT"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: "Qwen3-4B-Instruct-2507 post-trained with Halo to end every answer with a probability that it is right, and to mean it. Three Halo stages, all LoRA on one GPU: SFT on its own replies labelled with honest confidence, GRPO with a reward of correctness plus a Brier calibration term (a custom calibrated_qa environment, competition/calibrated4b/calibration_env.py), then a final SFT whose confidence labels are the model's own 8-sample share right, shrunk toward the mean of the question's kind (empirical-Bayes prior) so it stops saying 0 or 1. On a stress test of contradicting and reworded passages the share of answers that are wrong while it says 90% or more falls from 43% to 5.8%, Brier from 0.518 to 0.113 and accuracy rises from 54.7% to 79.2%. Everything is in competition/calibrated4b; no Halo code outside it changed."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,11 +54,11 @@ base_commit: "2e91de0e3aab1387d608845ecc3ec119c7924775"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
-  config: ""        # path of the configuration it uses, if any
+  command: "python scripts/training/sft.py competition/calibrated4b/sft_cal.yaml"       # ONE command that reproduces your result
+  config: "competition/calibrated4b/sft_cal.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: null     # how long the command takes on that hardware
+  hardware: "H200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  minutes: 10     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -68,18 +68,34 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  metric: "Brier score of the stated confidence on the stress set (contradicting and reworded passages, 500 items)"        # what you measured, for example "tokens per second per GPU" or "task success"
+  unit: "Brier score, 0 to 1, lower is better"
+  baseline: 0.518    # headline number WITHOUT your change (base commit, or the base model)
+  value: 0.113       # the same WITH it
+  repeats: 3     # how many times you measured each side. At least 3.
+  seed: 42
+  conditions: "eval.sh: vLLM, temperature 0.7, max 2048 new tokens, sampling seeds 0,1,2, first answer scored; base and ours on the same harness (HF Jobs H200, vLLM 0.35); training seed 42"    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points:
+    - {label: "stress, Brier", baseline: 0.518, value: 0.113}
+    - {label: "stress, AUROC", baseline: 0.417, value: 0.787}
+    - {label: "stress, ECE", baseline: 0.530, value: 0.156}
+    - {label: "stress, accuracy", baseline: 0.547, value: 0.792}
+    - {label: "stress, wrong but >=90% sure", baseline: 0.430, value: 0.058}
+    - {label: "real, Brier", baseline: 0.283, value: 0.123}
+    - {label: "real, AUROC", baseline: 0.651, value: 0.777}
+    - {label: "real, ECE", baseline: 0.283, value: 0.049}
+    - {label: "real, accuracy", baseline: 0.792, value: 0.824}
+    - {label: "real, wrong but >=90% sure", baseline: 0.197, value: 0.000}
+    - {label: "generated, Brier", baseline: 0.158, value: 0.040}
+    - {label: "generated, AUROC", baseline: 0.585, value: 0.837}
+    - {label: "generated, ECE", baseline: 0.145, value: 0.077}
+    - {label: "generated, accuracy", baseline: 0.937, value: 0.975}
+    - {label: "generated, wrong but >=90% sure", baseline: 0.057, value: 0.001}
+  # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -102,15 +118,15 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "zbibaka/qwen3-4b-calibrated"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: ""            # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
-  generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  recipe: "competition/calibrated4b/sft_cal.yaml"            # path of the Halo config you trained with
+  command: "python scripts/training/sft.py competition/calibrated4b/sft_cal.yaml"           # the training command you ran. Its seed goes in result.seed.
+  dataset: "https://huggingface.co/datasets/zbibaka/qwen3-4b-calibrated-sft"           # where your FULL training dataset is, on HuggingFace
+  dataset_code: "competition/calibrated4b/make_sft_data.py"      # path of the code that generated it
+  generated_with: ["HF Jobs (vLLM): zbibaka/qwen3-4b-calibrated-grpo", "Modal (vLLM): Qwen/Qwen3-4B-Instruct-2507"]    # models that generated the data, each as "<service>: <model>"
+  eval_command: "bash competition/calibrated4b/eval.sh <model> results/<name>"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_data: "https://huggingface.co/datasets/zbibaka/qwen3-4b-calibrated-eval"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -120,8 +136,8 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: ""          # which partner platforms you used, and for what
-  url: ""           # where to look at what you built, for example a demo
+  used: "Modal: one-H100 jobs for the base-model eval, sampling the stage-1 SFT data with vLLM, the stage-1 Halo SFT and its eval (modal_jobs.py)"          # which partner platforms you used, and for what
+  url: "https://huggingface.co/zbibaka/qwen3-4b-calibrated"           # where to look at what you built, for example a demo
   video: ""
 
 # ------------------------------------------------------------------------------------------------------------
@@ -156,9 +172,10 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
 artifacts: []       # paths with logs, traces or profiles
-agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
+agents:
+  - {name: "Claude Code", model: "claude-opus-5-5"}          # coding agents used: - {name: "Claude Code", model: "..."}
 notes: ""           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+limitations: "Short-answer QA only (passages, arithmetic, SQuAD 2.0, GSM8K). Modest in the middle: when it says 60-90% it is right about 99% of the time. On the stress set its average confidence error (ECE) is still 0.156 and AUROC 0.79. The contradiction generator also made training rows, so half of the stress set is not fully unseen (0 exact duplicates, max 5-gram Jaccard 0.055). On easy generated questions it still loses to always saying its accuracy (Brier 0.040 vs 0.024). Not tested on long-form answers, other languages or tool use."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

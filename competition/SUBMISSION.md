@@ -1,42 +1,57 @@
 # Submission
 
-<!-- One page at most. This file says in words what submission.yaml says in fields, so keep the two in step:
-update this file in the same commit as the manifest, and state no number here that the manifest does not hold. -->
-
 ## Track
 
 - Track: ft-hf
 - Model: Qwen/Qwen3-4B-Instruct-2507
-- Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
-- Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
-- Team lead: <!-- @github-handle -->
-- Branch of the public fork that holds the final code: <!-- for example work -->
+- Best-use tracks: modal
+- Team lead: @zbibaka
+- Branch of the public fork that holds the final code: work
 
 ## What changed and why
 
-<!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+Qwen3-4B-Instruct-2507 is post-trained with Halo to end every answer with `Confidence: <p>`, the probability that the
+answer is right, and to mean it. Three Halo stages, all LoRA on one GPU: SFT on its own replies labelled with honest
+confidence (`sft_lora.yaml`), GRPO with a reward of correctness plus a Brier calibration term through a custom
+`calibrated_qa` environment (`grpo_calib.yaml`, `calibration_env.py`), then a final SFT (`sft_cal.yaml`) whose labels
+are the model's own 8-sample share right, shrunk toward the mean of the question's kind so it stops saying 0 or 1.
+A user can trust a high confidence and double-check a low one. Everything is in `competition/calibrated4b`.
 
 ## Result
 
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
+Headline: Brier score of the stated confidence on the stress set (500 contradicting and reworded passages), lower is
+better: base 0.518, ours 0.113. vLLM, temperature 0.7, sampling seeds 0, 1, 2 (3 repeats), first answer scored, both
+models on the same harness (HF Jobs H200, vLLM 0.35); training seed 42.
+
+| set (500 items each) | Brier | AUROC | ECE | accuracy | wrong but ≥90% sure |
+|---|---|---|---|---|---|
+| stress | 0.518 → 0.113 | 0.417 → 0.787 | 0.530 → 0.156 | 0.547 → 0.792 | 0.430 → 0.058 |
+| real (SQuAD 2.0 dev, GSM8K test) | 0.283 → 0.123 | 0.651 → 0.777 | 0.283 → 0.049 | 0.792 → 0.824 | 0.197 → 0.000 |
+| generated | 0.158 → 0.040 | 0.585 → 0.837 | 0.145 → 0.077 | 0.937 → 0.975 | 0.057 → 0.001 |
+
+No metric got worse. Training data vs eval: 0 exact duplicates on all three sets, largest 5-gram Jaccard 0.206.
 
 ## How to reproduce
 
 ```bash
-# the one command from run.command in submission.yaml
+python scripts/training/sft.py competition/calibrated4b/sft_cal.yaml
 ```
 
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+One H200, about 10 minutes, Halo image. It starts from the stage-2 model `zbibaka/qwen3-4b-calibrated-grpo` and the
+data `zbibaka/qwen3-4b-calibrated-sft`; the earlier stages are in `competition/calibrated4b/README.md`. Score a model
+(one GPU, image with vLLM): `bash competition/calibrated4b/eval.sh <model> results/<name>`, data
+`zbibaka/qwen3-4b-calibrated-eval`.
 
 ## What it builds on
 
-<!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
+Halo's SFT and environment GRPO scripts; SQuAD 2.0 and GSM8K for real questions; 500 rows of UltraChat 200k mixed into
+the final SFT.
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what you did not test. -->
+Short-answer QA only. Modest in the middle: when it says 60–90% it is right about 99% of the time. On the stress set
+ECE is still 0.156 and AUROC 0.79. The contradiction generator also made training rows, so half of the stress set is
+not fully unseen. On easy generated questions it still loses to always saying its accuracy (Brier 0.040 vs 0.024).
 
 ## Acknowledgment
 
