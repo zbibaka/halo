@@ -10,6 +10,15 @@ tags:
 - halo-competition
 size_categories:
 - 1K<n<10K
+configs:
+- config_name: default
+  data_files:
+  - split: train
+    path: data/train.jsonl
+- config_name: stage1_sft
+  data_files: stage1/sft_train.jsonl
+- config_name: stage2_grpo_prompts
+  data_files: stage2/grpo_items.jsonl
 ---
 
 # Calibration SFT data for qwen3-4b-calibrated
@@ -51,6 +60,19 @@ estimate of how often the model gets that question right.
 
 At training time 500 rows of `HuggingFaceH4/ultrachat_200k` (train_sft) were mixed in so general chat skills hold;
 they are not included here.
+
+## Earlier stages
+
+The final model is the third Halo stage; the data of the first two is here too, so the whole chain can be rerun.
+
+| config | rows | used by | what it is |
+|---|---|---|---|
+| `default` (`data/train.jsonl`) | 2,463 | stage 3, `sft_cal.yaml` | the calibration rows above |
+| `stage1_sft` | 5,533 | stage 1, `sft_lora.yaml` (+800 UltraChat rows) | base model's own replies, label = raw share right of 8 samples (generated passages and arithmetic, SQuAD 2.0 and GSM8K train) |
+| `stage2_grpo_prompts` | 950 | stage 2, `grpo_calib.yaml` | GRPO prompts with answers: hard questions, 200 with conflicting facts, 50 reworded |
+
+Stage 1's raw labels were 91% exactly 1.0, which taught the model to say "100%" for everything; that is why stage 3
+shrinks its labels.
 
 ## Licence
 
