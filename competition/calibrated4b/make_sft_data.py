@@ -8,6 +8,8 @@ replaced by that target:
   --keep any      a reply drawn right or wrong, so SFT teaches calibration only (the ablation)
   --keep calibrate  a correct reply when any sample was right, else a wrong one (round 2: keeps the low targets);
                   with --max_full_share, rows with target 1.0 are cut down to that share of the output
+--prior A shrinks each target toward the mean share (as if A more samples hit the mean), so 0/8 and 8/8 stop
+being taught as certain 0% and 100% (round-2 v3)
 The raw samples are saved beside the output (<out>.samples.jsonl); --from_samples rebuilds rows from them without a
 server, so both variants come from one sampling run. Training items use seeds 1000+; questions in an --exclude file
 (the eval) are dropped. Output rows are Halo SFT rows: {"messages": [system, user, assistant], ...}.
@@ -79,6 +81,8 @@ def main():
                    help="cap the share of target-1.0 rows (0.4 = at most 40%%), dropping random ones")
     p.add_argument("--cap_groups", nargs="*", default=[],
                    help="apply --max_full_share only within these kinds/stress groups (e.g. arith gsm8k); default all")
+    p.add_argument("--prior", type=float, default=0,
+                   help="shrink each target toward the mean share, as if this many extra samples (e.g. 8); 0 = off")
     p.add_argument("--from_samples", help="a saved .samples.jsonl to rebuild rows from, instead of sampling")
     p.add_argument("--n", type=int, default=4000)
     p.add_argument("--item_seed", type=int, default=1000, help="training seeds are 1000+, eval seeds 0-99")
@@ -114,6 +118,15 @@ def main():
         drop = {id(row) for row in rng.sample(full, len(full) - cap)}
         kept = [row for row in kept if id(row) not in drop]
         rng.shuffle(kept)
+    if a.prior:  # 0/8 is a noisy estimate, not a true 0%: pull each share toward the mean (empirical-Bayes shrinkage)
+        m = sum(row["confidence_target"] for row in kept) / len(kept)
+        for row in kept:
+            share = row["share_correct"] = row["confidence_target"]
+            row["confidence_target"] = (a.samples * share + a.prior * m) / (a.samples + a.prior)
+            reply = row["messages"][2]
+            reply["content"] = with_confidence(reply["content"], row["confidence_target"])
+        print(f"--prior {a.prior}: mean share {m:.3f}, so 0/{a.samples} -> {a.prior * m / (a.samples + a.prior):.2f} "
+              f"and {a.samples}/{a.samples} -> {(a.samples + a.prior * m) / (a.samples + a.prior):.2f}")
     with open(a.out, "w", encoding="utf-8") as f:
         f.writelines(json.dumps(row) + "\n" for row in kept)
     targets = [row["confidence_target"] for row in kept]
