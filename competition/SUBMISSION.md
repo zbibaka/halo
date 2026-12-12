@@ -44,8 +44,12 @@ data `zbibaka/qwen3-4b-calibrated-sft`; the earlier stages are in `competition/c
 
 ## What it builds on
 
-Halo's SFT and environment GRPO scripts; SQuAD 2.0 and GSM8K for real questions; 500 rows of UltraChat 200k mixed into
-the final SFT.
+- [RLCR](https://arxiv.org/abs/2507.16806) (Damani et al. 2025): the GRPO reward, correctness plus a Brier calibration
+  term, and the confidence-weighted vote follow it. Ours adds the self-sampled, shrunken-label SFT stage on top.
+- [SQuAD 2.0](https://huggingface.co/datasets/rajpurkar/squad_v2) and [GSM8K](https://huggingface.co/datasets/openai/gsm8k):
+  train splits in the training data, dev/test splits in the real eval set.
+- [UltraChat 200k](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k): 800 and 500 chat rows in the SFT stages.
+- Halo's SFT and environment GRPO scripts.
 
 ## Limits
 

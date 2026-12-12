@@ -90,8 +90,9 @@ Qwen3-4B-Instruct-2507
   and GSM8K *train* splits) plus 500 UltraChat rows to keep general chat. No eval question is in the training data
   (checked by an n-gram overlap audit).
 - **Compute:** Hugging Face Jobs (H200) and Modal. ✍️ *Platforms used: what ran where, and roughly how much.*
-- ✍️ *Builds on:* the confidence reward follows RLCR (Damani et al., 2025, arXiv:2507.16806). *(Confirm this before
-  filling `builds_on`.)*
+- **Builds on:** the GRPO reward (correctness plus a Brier calibration term) follows
+  [RLCR](https://arxiv.org/abs/2507.16806) (Damani et al., 2025, *Beyond Binary Rewards: Training LMs to Reason About
+  Their Uncertainty*). Data: SQuAD 2.0, GSM8K, UltraChat 200k.
 
 ## Limitations
 
@@ -108,4 +109,4 @@ Qwen3-4B-Instruct-2507
 
 ## Reproduce
 
-Code: `competition/calibrated4b/` in ✍️ *public fork link*. Training data and eval items: ✍️ *dataset repo link*.
+Code: `competition/calibrated4b/` in ✍️ *public fork link*. Training data: [zbibaka/qwen3-4b-calibrated-sft](https://huggingface.co/datasets/zbibaka/qwen3-4b-calibrated-sft); eval items: [zbibaka/qwen3-4b-calibrated-eval](https://huggingface.co/datasets/zbibaka/qwen3-4b-calibrated-eval).
