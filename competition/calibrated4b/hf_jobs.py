@@ -98,7 +98,8 @@ def vllm_job(api, a, name, files, model, runs, code_dir, lora=None):
             for dest, src in files.items():
                 shutil.copy(src, Path(tmp, dest))
             api.sync_bucket(tmp, f"hf://buckets/{b}/{code_dir}", delete=True)
-    serve = f"vllm serve /outputs/{model} --served-model-name base --port 8000 --max-model-len 8192"
+    src = model if "/" in model else f"/outputs/{model}"  # "org/name" = a Hub model id (the base model), else bucket
+    serve = f"vllm serve {src} --served-model-name base --port 8000 --max-model-len 8192"
     if lora:
         serve += f" --enable-lora --max-lora-rank {lora[1]} --lora-modules tuned=/outputs/{lora[0]}"
     up = "python3 -c 'import urllib.request as u; u.urlopen(\"http://localhost:8000/health\")' 2>/dev/null"
@@ -174,7 +175,7 @@ def main():
     p.add_argument("--trl", action="store_true", help="sft: train with sft_trl.py in --vllm_image, not Halo")
     p.add_argument("--vllm_image", default=VLLM, help="eval/sample: image with vLLM (vllm/vllm-openai:latest when "
                    "the Halo image cannot be pulled: public.ecr.aws answered 'Data limit exceeded' on 2026-12-11)")
-    p.add_argument("--eval_model", default="sft-merged", help="eval/sample: model folder in the bucket to serve")
+    p.add_argument("--eval_model", default="sft-merged", help="eval/sample: model folder in the bucket to serve, or a Hub id (org/name)")
     p.add_argument("--eval_adapter", default="grpo-calib/checkpoint-116", help="eval: LoRA in bucket")
     p.add_argument("--lora_rank", type=int, default=32, help="eval: lora_r of grpo_calib.yaml")
     p.add_argument("--label", default="grpo", help="eval: results/<label>-<set>/; sample: output folder")
