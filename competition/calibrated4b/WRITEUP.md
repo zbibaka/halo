@@ -1,9 +1,8 @@
-<!-- DRAFT. Prose = the participant's own answers (2026-12-13), word for word, unedited. Tables, numbers,
-commands and lists are facts from the evals. Remaining ✍️ spots are still open. Delete this comment before publishing. -->
-
 # A 4B model that knows when it's wrong
 
 Team lead: @zbibaka
+
+<video src="launch-film.mp4" controls playsinline muted poster="card1_hero.png" style="width:100%;border-radius:14px"></video>
 
 ## Why
 
@@ -42,6 +41,14 @@ Base = Qwen3-4B-Instruct-2507 as released. Ours = final model
 
 ![Results](launch-card.png)
 
+![A real stress-set item: both models answer 1983, the base says confidence 1.0, ours says 0.24](card2_bluff.png)
+
+A real stress-set item (`s8-conflict-00095`, seed 0, replies verbatim): the passage gives two founding years, so the right answer is "unknown".
+
+![500 stress questions, red = wrong while 90%+ sure: 215 for the base model, 29 for ours](card3_dots.png)
+
+Counts are the 3-seed means; which dots are red is illustrative.
+
 im proud of the percentage of wrong but ≥90% sure
 
 (43% → 5.8% on the stress test, 19.7% → 0% on real questions.)
@@ -64,10 +71,25 @@ It fixed the answer format, and pushed almost every confidence to ~1.0.
 (conflicting-fact passages, hard math, SQuAD 2.0 / GSM8K train), 8 replies each, KL 0.01, LoRA r32, 116 steps,
 ~25 min.
 
-**3. Calibration SFT** (`sft_cal.yaml`). ✍️ *Optional: one sentence in your words on why shrinking the labels works.*
+**3. Calibration SFT** (`sft_cal.yaml`).
 Label = share of 8 sampled replies that were right, shrunk toward the average of its question kind (8 pseudo-samples,
 empirical-Bayes prior). Raw "k of 8" labels are mostly 0 or 1 and taught the model to say only 0% or 100%; shrinking
 gives graded numbers. 2,463 rows + 500 UltraChat, LoRA r64, 2 epochs, 364 steps, 10.5 min.
+
+### Every version, in order
+
+| Version | Real Brier ↓ | Real AUROC ↑ | Stress Brier ↓ | Stress AUROC ↑ | Stress wrong but ≥90% sure ↓ |
+|---|---|---|---|---|---|
+| Base | 0.283 | 0.65 | 0.518 | 0.42 | 43.0% |
+| 1 · rejection-sampling SFT | 0.202 | 0.53 | 0.425 | 0.54 | 39.5% |
+| 2 · GRPO | 0.167 | 0.52 | 0.188 | 0.51 | 18.5% |
+| 3 · calibration SFT v1, raw share labels | 0.207 | 0.75 | 0.281 | 0.74 | 4.2% |
+| 3 · v2, balanced labels | 0.205 | 0.67 | 0.202 | 0.66 | 12.7% |
+| 3 · v3, shrunk toward one global mean | 0.117 | 0.74 | 0.121 | 0.78 | 0.0% |
+| 3 · v4, shrunk per question kind (TRL) | 0.120 | 0.79 | 0.118 | 0.85 | 3.3% |
+| **3 · v4 with Halo (final)** | **0.123** | **0.78** | **0.113** | **0.79** | **5.8%** |
+
+v3 and v4 labels were picked by replaying each label recipe on saved eval answers before training (free); the replay reproduced v3's real scores.
 
 ### What didn't work
 

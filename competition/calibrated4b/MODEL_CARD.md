@@ -6,14 +6,11 @@ pipeline_tag: text-generation
 tags: [calibration, confidence, uncertainty, grpo, sft, halo]
 ---
 
-<!-- DRAFT for the Hugging Face model page (README.md of the model repo). Parts marked ✍️ are for you to write in
-your own words; everything else is filled from the final eval (results/calv4m-*, base-*, grpo-*). -->
-
 # Qwen3-4B Calibrated: a 4B model that knows when it's wrong
 
 > Made for the **White Circle Halo Competition** (post-training track `ft-hf`), trained with [Halo](https://github.com/whitecircle/halo).
 
-✍️ *One or two sentences in your words: why a model that says how sure it is matters to you.*
+> i dont like when someone tells me a fact that is bullish and act confident so u believe him and after u realise it wasnt true so i made this model that never invents a value he only talks when he is sure and the confidence rate should match the answer that he give if he is not sure he dont say a think so he has more aura (in the author's words)
 
 This model is [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507), post-trained to end every
 answer with an **honest confidence**: the probability that its own answer is correct. When it says 70%, it is right
@@ -89,7 +86,7 @@ Qwen3-4B-Instruct-2507
 - **Training data:** ~2,500 calibration rows (synthetic passages including contradicting facts, arithmetic, SQuAD 2.0
   and GSM8K *train* splits) plus 500 UltraChat rows to keep general chat. No eval question is in the training data
   (checked by an n-gram overlap audit).
-- **Compute:** Hugging Face Jobs (H200) and Modal. ✍️ *Platforms used: what ran where, and roughly how much.*
+- **Compute:** Modal (1× H100: base eval, stage-1 data sampling and SFT, about $6.70) and Hugging Face Jobs (H200: GRPO, calibration SFT, merges, all final evals, about $28.61).
 - **Builds on:** the GRPO reward (correctness plus a Brier calibration term) follows
   [RLCR](https://arxiv.org/abs/2507.16806) (Damani et al., 2025, *Beyond Binary Rewards: Training LMs to Reason About
   Their Uncertainty*). Data: SQuAD 2.0, GSM8K, UltraChat 200k.
@@ -105,8 +102,7 @@ Qwen3-4B-Instruct-2507
   long-form writing, code, or multi-turn chat.
 - **The confidence describes this model's answer**, not the truth of the world: a confidently wrong source passage
   can still mislead it.
-- ✍️ *Anything else you want users to know.*
 
 ## Reproduce
 
-Code: `competition/calibrated4b/` in ✍️ *public fork link*. Training data: [zbibaka/qwen3-4b-calibrated-sft](https://huggingface.co/datasets/zbibaka/qwen3-4b-calibrated-sft); eval items: [zbibaka/qwen3-4b-calibrated-eval](https://huggingface.co/datasets/zbibaka/qwen3-4b-calibrated-eval).
+Code: `competition/calibrated4b/` in [zbibaka/halo](https://github.com/zbibaka/halo/tree/work/competition/calibrated4b). Training data: [zbibaka/qwen3-4b-calibrated-sft](https://huggingface.co/datasets/zbibaka/qwen3-4b-calibrated-sft); eval items: [zbibaka/qwen3-4b-calibrated-eval](https://huggingface.co/datasets/zbibaka/qwen3-4b-calibrated-eval).
